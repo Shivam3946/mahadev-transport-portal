@@ -686,6 +686,11 @@
                       data-payload="{{ v.payload_json|e }}">
                 ✏️ Edit
               </button>
+              <button type="button" class="btn btn-outline btn-sm print-voucher-btn"
+                      data-voucher-id="{{ v.id }}"
+                      data-payload="{{ v.payload_json|e }}">
+                🖨️ Print
+              </button>
               <form method="POST" action="{{ url_for('toggle_archive_payment_voucher', voucher_id=v.id) }}" style="display:inline;">
                 <button type="submit" class="btn btn-amber btn-sm"
                         onclick="return confirm('Toggle archive status for Voucher #{{ v.voucher_no or v.id }}?');">
@@ -1214,7 +1219,7 @@
       const rowEl = document.getElementById("voucher-row-" + voucherId);
       if (!rowEl) return;
       const serialized = JSON.stringify(payloadObj);
-      rowEl.querySelectorAll(".view-voucher-btn, .edit-voucher-btn").forEach(btn => {
+      rowEl.querySelectorAll(".view-voucher-btn, .edit-voucher-btn, .print-voucher-btn").forEach(btn => {
         btn.setAttribute("data-voucher-id", String(voucherId));
         btn.setAttribute("data-payload", serialized);
       });
@@ -1321,7 +1326,7 @@
       }
     }
 
-    function loadVoucherIntoForm(voucherId, rawPayload, scrollToPreviewOnly = false) {
+    function loadVoucherIntoForm(voucherId, rawPayload, scrollToPreviewOnly = false, autoPrint = false) {
       let data = {};
       if (typeof rawPayload === "string") {
         try { data = JSON.parse(rawPayload || "{}"); } catch (e) { data = {}; }
@@ -1357,6 +1362,13 @@
       renderVoucher();
       resetStepHistoryToCurrent();
 
+      if (autoPrint) {
+        setTimeout(() => {
+          window.print();
+        }, 120);
+        return;
+      }
+
       const target = scrollToPreviewOnly
         ? document.getElementById("voucherPrintableArea")
         : document.querySelector(".editor-box");
@@ -1382,13 +1394,19 @@
 
     document.querySelectorAll(".view-voucher-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        loadVoucherIntoForm(btn.getAttribute("data-voucher-id"), btn.getAttribute("data-payload"), true);
+        loadVoucherIntoForm(btn.getAttribute("data-voucher-id"), btn.getAttribute("data-payload"), true, false);
       });
     });
 
     document.querySelectorAll(".edit-voucher-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        loadVoucherIntoForm(btn.getAttribute("data-voucher-id"), btn.getAttribute("data-payload"), false);
+        loadVoucherIntoForm(btn.getAttribute("data-voucher-id"), btn.getAttribute("data-payload"), false, false);
+      });
+    });
+
+    document.querySelectorAll(".print-voucher-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        loadVoucherIntoForm(btn.getAttribute("data-voucher-id"), btn.getAttribute("data-payload"), true, true);
       });
     });
 
