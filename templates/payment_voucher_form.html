@@ -25,6 +25,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     .btn {
       border: none;
@@ -54,6 +55,7 @@
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       padding: 14px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     .editor-head {
       font-weight: 800;
@@ -116,12 +118,14 @@
     }
 
     .voucher-sheet {
+      display: none;
       max-width: 1320px;
       margin: 0 auto 18px;
       background: #fff;
       border: 2.5px solid #0f294a;
       border-radius: 10px;
       padding: 16px 18px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
     }
 
     .top-brand-wrap {
@@ -359,12 +363,14 @@
       .toolbar, .editor-box, .history-box, .modal-backdrop { display: none !important; }
       body { background: #fff; padding: 0; }
       .voucher-sheet {
+        display: block !important;
         border: 1.8px solid #0f294a;
         border-radius: 0;
         max-width: 100%;
         width: 100%;
         padding: 6px 8px;
         margin: 0;
+        box-shadow: none;
       }
       .top-brand-wrap {
         display: flex !important;
@@ -398,6 +404,9 @@
   <div class="toolbar">
     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
       <a href="{{ url_for('dashboard') }}" class="btn btn-outline">← Dashboard</a>
+      <button type="button" onclick="toggleVoucherSheetPreview()" id="togglePreviewBtn" class="btn btn-outline">
+        📄 Preview Voucher
+      </button>
       <button type="button" onclick="stepBack()" id="topBackBtn" class="btn btn-outline" disabled>⬅️ Back Step</button>
       <button type="button" onclick="stepForward()" id="topForwardBtn" class="btn btn-outline" disabled>➡️ Forward</button>
       <button type="button" onclick="undoLastDeleteOrStep()" id="topUndoBtn" class="btn btn-amber" disabled>↩️ Undo Delete</button>
@@ -512,6 +521,7 @@
     </div>
   </div>
 
+  <!-- PRINTABLE VOUCHER SHEET (HIDDEN BY DEFAULT UNTIL VIEW / PREVIEW / PRINT) -->
   <div class="voucher-sheet" id="voucherPrintableArea">
     <div class="top-brand-wrap">
       <div class="brand-center-group">
@@ -747,6 +757,31 @@
         .replace(/&/g, "&amp;")
         .replace(/"/g, "&quot;")
         .replace(/</g, "&lt;");
+    }
+
+    function setVoucherSheetVisible(visible, shouldScroll = false) {
+      const sheet = document.getElementById("voucherPrintableArea");
+      const btn = document.getElementById("togglePreviewBtn");
+      if (!sheet) return;
+      sheet.style.display = visible ? "block" : "none";
+      if (btn) {
+        btn.textContent = visible ? "🙈 Hide Preview" : "📄 Preview Voucher";
+      }
+      if (visible && shouldScroll) {
+        sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function toggleVoucherSheetPreview() {
+      const sheet = document.getElementById("voucherPrintableArea");
+      if (!sheet) return;
+      const isHidden = window.getComputedStyle(sheet).display === "none";
+      if (isHidden) {
+        renderVoucher();
+        setVoucherSheetVisible(true, true);
+      } else {
+        setVoucherSheetVisible(false, false);
+      }
     }
 
     function scheduleRender() {
@@ -1269,6 +1304,7 @@
 
     function openSavePopup() {
       renderVoucher();
+      setVoucherSheetVisible(true, false);
       const vNo = txtVal(document.getElementById("in_voucher_no"), "Auto/Blank");
       const vDate = txtVal(document.getElementById("in_voucher_date"), "-");
       const vId = getActiveVoucherId();
@@ -1315,6 +1351,7 @@
         btn.disabled = false;
         btn.textContent = "✓ Save & Print";
 
+        setVoucherSheetVisible(true, false);
         window.print();
         setTimeout(() => {
           window.location.href = "{{ url_for('payment_voucher_form', tab=view_tab, q=q, date_from=date_from, date_to=date_to) }}#voucherHistory";
@@ -1363,16 +1400,18 @@
       resetStepHistoryToCurrent();
 
       if (autoPrint) {
+        setVoucherSheetVisible(true, false);
         setTimeout(() => {
           window.print();
         }, 120);
         return;
       }
 
-      const target = scrollToPreviewOnly
-        ? document.getElementById("voucherPrintableArea")
-        : document.querySelector(".editor-box");
-      target.scrollIntoView({ behavior: "smooth" });
+      if (scrollToPreviewOnly) {
+        setVoucherSheetVisible(true, true);
+      } else {
+        document.querySelector(".editor-box").scrollIntoView({ behavior: "smooth" });
+      }
     }
 
     function startNewVoucher() {
