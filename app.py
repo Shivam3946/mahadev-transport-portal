@@ -217,6 +217,23 @@ class PaymentVoucher(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class PartyDetail(db.Model):
+    __tablename__ = "party_details"
+    id = db.Column(db.Integer, primary_key=True)
+    party_name = db.Column(db.String(200), default="")
+    party_address = db.Column(db.String(255), default="")
+    mobile_numbers_text = db.Column(db.String(255), default="")
+    entry_date = db.Column(db.String(20), default="")
+    total_freight = db.Column(db.Float, default=0.0)
+    total_deduct = db.Column(db.Float, default=0.0)
+    total_balance = db.Column(db.Float, default=0.0)
+    vehicles_summary = db.Column(db.Text, default="")
+    payload_json = db.Column(db.Text, nullable=False)
+    is_archived = db.Column(db.Boolean, default=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
@@ -268,10 +285,32 @@ def sync_payment_voucher_columns():
         db.session.commit()
 
 
+def sync_party_detail_columns():
+    inspector = inspect(db.engine)
+    if not inspector.has_table("party_details"):
+        return
+
+    existing_cols = {col["name"] for col in inspector.get_columns("party_details")}
+    alter_statements = []
+
+    if "is_archived" not in existing_cols:
+        alter_statements.append("ALTER TABLE party_details ADD COLUMN is_archived BOOLEAN DEFAULT FALSE")
+    if "updated_at" not in existing_cols:
+        alter_statements.append("ALTER TABLE party_details ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+    if "created_at" not in existing_cols:
+        alter_statements.append("ALTER TABLE party_details ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+
+    for stmt in alter_statements:
+        db.session.execute(text(stmt))
+    if alter_statements:
+        db.session.commit()
+
+
 def bootstrap_database():
     db.create_all()
     sync_dispatch_columns()
     sync_payment_voucher_columns()
+    sync_party_detail_columns()
 
     if User.query.count() == 0:
         default_admin = User(
@@ -364,6 +403,56 @@ def _compute_voucher_totals(routes_list):
     )
 
 
+def _compute_party_totals(rows_list):
+    sum_cqty = 0.0
+    sum_rqty = 0.0
+    sum_freight = 0.0
+    sum_driver_adv = 0.0
+    sum_acc_trans = 0.0
+    sum_total_deduct = 0.0
+    sum_balance = 0.0
+    vehicles = []
+
+    for r in (rows_list or []):
+        veh = (r.get("vehicle_no") or "").strip()
+        if veh:
+            vehicles.append(veh)
+
+        cqty = to_float(r.get("challan_qty"))
+        rqty_raw = str(r.get("receive_qty") if r.get("receive_qty") is not None else "").strip()
+        rqty = to_float(rqty_raw) if rqty_raw != "" else cqty
+        rate = to_float(r.get("rate"))
+        famt_raw = str(r.get("freight_amt") if r.get("freight_amt") is not None else "").strip()
+        famt = to_float(famt_raw) if famt_raw != "" else round(rqty * rate, 2)
+
+        d_adv = to_float(r.get("driver_adv"))
+        a_trans = to_float(r.get("account_transfer"))
+        t_raw = str(r.get("total_amt") if r.get("total_amt") is not None else "").strip()
+        t_amt = to_float(t_raw) if t_raw != "" else round(d_adv + a_trans, 2)
+
+        b_raw = str(r.get("balance_amt") if r.get("balance_amt") is not None else "").strip()
+        b_amt = to_float(b_raw) if b_raw != "" else round(famt - t_amt, 2)
+
+        sum_cqty += cqty
+        sum_rqty += rqty
+        sum_freight += famt
+        sum_driver_adv += d_adv
+        sum_acc_trans += a_trans
+        sum_total_deduct += t_amt
+        sum_balance += b_amt
+
+    return {
+        "cqty": round(sum_cqty, 3),
+        "rqty": round(sum_rqty, 3),
+        "freight": round(sum_freight, 2),
+        "driver_adv": round(sum_driver_adv, 2),
+        "account_transfer": round(sum_acc_trans, 2),
+        "total_deduct": round(sum_total_deduct, 2),
+        "balance": round(sum_balance, 2),
+        "vehicles_summary": ", ".join(dict.fromkeys(vehicles)),
+    }
+
+
 def next_serial_number() -> int:
     max_sr = db.session.query(func.max(DispatchEntry.sr_no)).scalar()
     return (max_sr or 0) + 1
@@ -377,7 +466,14 @@ def next_challan_number() -> str:
 
 
 def _build_full_backup_sections():
-    known_tables = {"users", "dispatch_entries", "payment_vouchers", "custom_columns", "custom_rows"}
+    known_tables = {
+        "users",
+        "dispatch_entries",
+        "payment_vouchers",
+        "custom_columns",
+        "custom_rows",
+        "party_details",
+    }
     sections = []
 
     dispatches = DispatchEntry.query.order_by(DispatchEntry.sr_no.asc(), DispatchEntry.id.asc()).all()
@@ -450,6 +546,31 @@ def _build_full_backup_sections():
         "title": "3. Custom Register Builder Data",
         "headers": custom_headers,
         "rows": custom_data_rows,
+    })
+
+    party_objs = PartyDetail.query.order_by(PartyDetail.id.asc()).all()
+    party_rows = [
+        [
+            str(p.id),
+            _safe_csv_date(p.entry_date),
+            p.party_name or "-",
+            p.party_address or "-",
+            p.mobile_numbers_text or "-",
+            p.vehicles_summary or "-",
+            f"{to_float(p.total_freight):.2f}",
+            f"{to_float(p.total_deduct):.2f}",
+            f"{to_float(p.total_balance):.2f}",
+            "Archived" if p.is_archived else "Active",
+        ]
+        for p in party_objs
+    ]
+    sections.append({
+        "title": "4. Party Details Ledger",
+        "headers": [
+            "ID", "Date", "Party Name", "Address", "Phone Numbers",
+            "Vehicles", "Freight", "Total", "Balance", "State"
+        ],
+        "rows": party_rows,
     })
 
     inspector = inspect(db.engine)
@@ -983,6 +1104,121 @@ def delete_payment_voucher(voucher_id):
     db.session.commit()
     flash("Payment voucher permanently deleted.", "success")
     return redirect(url_for("payment_voucher_form", tab=tab))
+
+
+# -------------------- PARTY DETAILS ROUTES --------------------
+
+@app.route("/party-details", methods=["GET"])
+@login_required
+def party_details_form():
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    q = (request.args.get("q") or "").strip().lower()
+    date_from = (request.args.get("date_from") or "").strip()
+    date_to = (request.args.get("date_to") or "").strip()
+    view_tab = (request.args.get("tab") or "active").strip().lower()
+
+    query = PartyDetail.query.filter_by(is_archived=(view_tab == "archived"))
+    if date_from:
+        query = query.filter(PartyDetail.entry_date >= date_from)
+    if date_to:
+        query = query.filter(PartyDetail.entry_date <= date_to)
+
+    records = query.order_by(PartyDetail.id.desc()).all()
+    if q:
+        records = [
+            p for p in records
+            if q in " ".join([
+                p.party_name or "",
+                p.party_address or "",
+                p.mobile_numbers_text or "",
+                p.vehicles_summary or "",
+                p.entry_date or "",
+            ]).lower()
+        ]
+
+    period_total_freight = round(sum((p.total_freight or 0.0) for p in records), 2)
+    period_total_deduct = round(sum((p.total_deduct or 0.0) for p in records), 2)
+    period_total_balance = round(sum((p.total_balance or 0.0) for p in records), 2)
+
+    return render_template(
+        "party_details_form.html",
+        today_str=today_str,
+        party_records=records,
+        q=request.args.get("q") or "",
+        date_from=date_from,
+        date_to=date_to,
+        view_tab=view_tab,
+        period_total_freight=period_total_freight,
+        period_total_deduct=period_total_deduct,
+        period_total_balance=period_total_balance,
+    )
+
+
+@app.route("/party-details/save", methods=["POST"])
+@login_required
+def save_party_detail():
+    try:
+        data = request.get_json(silent=True) or {}
+        raw_pid = data.get("party_id")
+        party_id = int(raw_pid) if str(raw_pid or "").strip().isdigit() else None
+
+        mobiles = [str(m or "").strip() for m in (data.get("mobiles") or []) if str(m or "").strip()]
+        rows_list = data.get("rows") or []
+        totals = _compute_party_totals(rows_list)
+
+        if party_id is not None:
+            p = db.session.get(PartyDetail, party_id)
+            if not p:
+                return jsonify({"ok": False, "error": "Party record not found"}), 404
+        else:
+            p = PartyDetail()
+            db.session.add(p)
+
+        data["mobiles"] = mobiles
+        data["totals"] = totals
+
+        p.party_name = (data.get("party_name") or "").strip()
+        p.party_address = (data.get("party_address") or "").strip()
+        p.mobile_numbers_text = "  ".join(mobiles)
+        p.entry_date = (data.get("entry_date") or "").strip()
+        p.total_freight = totals["freight"]
+        p.total_deduct = totals["total_deduct"]
+        p.total_balance = totals["balance"]
+        p.vehicles_summary = totals["vehicles_summary"]
+        p.payload_json = json.dumps(data, ensure_ascii=False)
+
+        db.session.commit()
+        return jsonify({
+            "ok": True,
+            "party_id": p.id,
+            "total_freight": totals["freight"],
+            "total_deduct": totals["total_deduct"],
+            "total_balance": totals["balance"],
+        })
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/party-details/<int:party_id>/archive", methods=["POST"])
+@login_required
+def toggle_archive_party_detail(party_id):
+    p = db.get_or_404(PartyDetail, party_id)
+    p.is_archived = not bool(p.is_archived)
+    db.session.commit()
+    flash("Party record archive status updated.", "success")
+    return redirect(url_for("party_details_form", tab="archived" if p.is_archived else "active"))
+
+
+@app.route("/party-details/<int:party_id>/delete", methods=["POST"])
+@login_required
+def delete_party_detail(party_id):
+    p = db.get_or_404(PartyDetail, party_id)
+    tab = "archived" if p.is_archived else "active"
+    db.session.delete(p)
+    db.session.commit()
+    flash("Party detail record permanently deleted.", "success")
+    return redirect(url_for("party_details_form", tab=tab))
 
 
 # -------------------- CUSTOM REGISTER (DYNAMIC ADD / DELETE COLUMNS) --------------------
