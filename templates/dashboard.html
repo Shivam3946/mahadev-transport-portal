@@ -403,7 +403,7 @@
           {% set st = e.payment_status or 'Pending' %}
           <tr>
             <td><strong>{{ e.sr_no }}</strong></td>
-            <td>{{ e.dispatch_date or '-' }}</td>
+            <td>{{ e.dispatch_date|dmy }}</td>
             <td>{{ e.challan_no or '-' }}</td>
             <td><strong>{{ e.vehicle_no or '-' }}</strong></td>
             <td>
@@ -531,7 +531,7 @@
         <tbody>
           {% for r in custom_rows %}
           <tr>
-            <td>{{ r.row_date }}</td>
+            <td>{{ r.row_date|dmy }}</td>
             {% for col in custom_cols %}
               <td>{{ r.data.get(col.id|string, '-') }}</td>
             {% endfor %}
