@@ -679,7 +679,7 @@
           {% for v in vouchers %}
           <tr id="voucher-row-{{ v.id }}">
             <td><strong>{{ v.id }}</strong></td>
-            <td>{{ v.voucher_date or '-' }}</td>
+            <td>{{ v.voucher_date|dmy }}</td>
             <td><strong>{{ v.voucher_no or '-' }}</strong></td>
             <td>{{ v.routes_summary or '-' }}</td>
             <td><strong>{{ v.vehicles_summary or '-' }}</strong></td>
@@ -757,6 +757,14 @@
         .replace(/&/g, "&amp;")
         .replace(/"/g, "&quot;")
         .replace(/</g, "&lt;");
+    }
+
+    function fmtDateDMY(val, fallback = "-") {
+      const s = String(val ?? "").trim();
+      if (!s || s === "-") return fallback;
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      return s;
     }
 
     function setVoucherSheetVisible(visible, shouldScroll = false) {
@@ -1062,7 +1070,7 @@
 
     function renderVoucher() {
       document.getElementById("out_voucher_no").textContent = txtVal(document.getElementById("in_voucher_no"), "-");
-      document.getElementById("out_voucher_date").textContent = txtVal(document.getElementById("in_voucher_date"), "-");
+      document.getElementById("out_voucher_date").textContent = fmtDateDMY(txtVal(document.getElementById("in_voucher_date"), "-"));
       document.getElementById("out_debited_to").textContent = txtVal(document.getElementById("in_debited_to"), "-");
       document.getElementById("out_pan").textContent = txtVal(document.getElementById("in_pan"), "-");
       document.getElementById("out_top_bank").textContent = txtVal(document.getElementById("in_top_bank"), "-");
@@ -1072,7 +1080,7 @@
       document.getElementById("out_bot_bank").textContent = txtVal(document.getElementById("in_bot_bank"), "-");
       document.getElementById("out_bot_ac").textContent = txtVal(document.getElementById("in_bot_ac"), "-");
       document.getElementById("out_cheque_no").textContent = txtVal(document.getElementById("in_cheque_no"), "-");
-      document.getElementById("out_cheque_date").textContent = txtVal(document.getElementById("in_cheque_date"), "-");
+      document.getElementById("out_cheque_date").textContent = fmtDateDMY(txtVal(document.getElementById("in_cheque_date"), "-"));
 
       const tbody = document.getElementById("voucherTableBody");
       const fragment = document.createDocumentFragment();
@@ -1100,7 +1108,7 @@
         grp.querySelectorAll(".entry-grid").forEach((row, idx) => {
           totalVehicleRows += 1;
           const sr = txtVal(row.querySelector(".f-sr"), String(idx + 1));
-          const cdate = txtVal(row.querySelector(".f-cdate"), "");
+          const cdate = fmtDateDMY(txtVal(row.querySelector(".f-cdate"), ""), "");
           const cno = txtVal(row.querySelector(".f-cno"), "");
           const veh = txtVal(row.querySelector(".f-veh"), "");
           const cqty = numVal(row.querySelector(".f-cqty"));
@@ -1260,7 +1268,7 @@
       });
       const cells = rowEl.querySelectorAll("td");
       if (cells.length >= 7) {
-        cells[1].textContent = payloadObj.voucher_date || "-";
+        cells[1].textContent = fmtDateDMY(payloadObj.voucher_date, "-");
         cells[2].innerHTML = `<strong>${escAttr(payloadObj.voucher_no || "-")}</strong>`;
         cells[5].textContent = "₹" + fmt2(totalDeduct);
         cells[6].innerHTML = `<strong style="color:#15803d;">₹${fmt2(netPayable)}</strong>`;
@@ -1306,7 +1314,7 @@
       renderVoucher();
       setVoucherSheetVisible(true, false);
       const vNo = txtVal(document.getElementById("in_voucher_no"), "Auto/Blank");
-      const vDate = txtVal(document.getElementById("in_voucher_date"), "-");
+      const vDate = fmtDateDMY(txtVal(document.getElementById("in_voucher_date"), "-"));
       const vId = getActiveVoucherId();
       const modeText = vId ? `Update Voucher #${escAttr(vId)}` : "Save New Voucher";
       document.getElementById("saveModalSummary").innerHTML = `
