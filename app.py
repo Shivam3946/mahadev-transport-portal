@@ -58,6 +58,21 @@ login_manager.login_view = "login"
 login_manager.login_message = "कृपया आगे बढ़ने के लिए लॉगिन करें / Please log in to continue."
 
 
+def fmt_date_dmy(val):
+    if not val:
+        return "-"
+    if isinstance(val, (datetime, date)):
+        return val.strftime("%d-%m-%Y")
+    s = str(val).strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    return s
+
+
+app.jinja_env.filters["dmy"] = fmt_date_dmy
+
+
 # -------------------- DATABASE MODELS --------------------
 
 class User(UserMixin, db.Model):
@@ -370,8 +385,11 @@ def _safe_csv_date(val):
     if not val:
         return ""
     if isinstance(val, (datetime, date)):
-        return val.strftime("%Y-%m-%d")
+        return val.strftime("%d-%m-%Y")
     s = str(val).strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
     return s[:10] if len(s) >= 10 else s
 
 
@@ -662,7 +680,7 @@ def _render_pdf_bytes(sections):
     )
 
     story.append(Paragraph("<b>MAHADEV TRANSPORT - COMPLETE DATA BACKUP REPORT</b>", styles["Title"]))
-    story.append(Paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", styles["Normal"]))
+    story.append(Paragraph(f"Generated On: {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}", styles["Normal"]))
     story.append(Spacer(1, 4 * mm))
 
     usable_width = page_size[0] - (2 * margin_lr)
@@ -1059,7 +1077,7 @@ def print_register():
         "print_register.html",
         entries=entries,
         summary=summary,
-        register_date=date_filter or date.today().isoformat(),
+        register_date=fmt_date_dmy(date_filter or date.today().isoformat()),
     )
 
 
@@ -1094,6 +1112,7 @@ def payment_voucher_form():
             hay = " ".join([
                 v.voucher_no or "",
                 v.voucher_date or "",
+                fmt_date_dmy(v.voucher_date),
                 v.debited_to or "",
                 v.routes_summary or "",
                 v.vehicles_summary or "",
@@ -1219,6 +1238,7 @@ def party_details_form():
                 p.mobile_numbers_text or "",
                 p.vehicles_summary or "",
                 p.entry_date or "",
+                fmt_date_dmy(p.entry_date),
             ]).lower()
         ]
 
@@ -1288,7 +1308,7 @@ def save_party_detail():
             "total_balance": totals["balance"],
             "record": {
                 "id": p.id,
-                "entry_date": p.entry_date or "-",
+                "entry_date": fmt_date_dmy(p.entry_date) if p.entry_date else "-",
                 "party_name": p.party_name or "-",
                 "party_address": p.party_address or "-",
                 "mobile_numbers_text": p.mobile_numbers_text or "-",
@@ -1390,14 +1410,14 @@ def export_csv():
         "Sr No", "Challan No", "Date", "Vehicle No", "Driver Name", "Driver Mobile",
         "Party Name", "From", "To", "Material", "Qty", "Rate", "Freight (INR)",
         "Driver Advance", "Diesel", "Party Advance", "Bilty Charge", "A/c Transfer",
-        "Total Deduction", "Balance (INR)", "Received Amount (INR)", "Payment Status", "Remarks"
+        "Total Deduction", "Balance (INR)", "Received Amount (INR)", "Payment Status", "GPS", "Remarks"
     ])
     for e in entries:
         writer.writerow([
             e.sr_no, e.challan_no, _safe_csv_date(e.dispatch_date), e.vehicle_no, e.driver_name, e.driver_mobile,
             e.party_name, e.from_location, e.to_location, e.material, e.qty, e.rate, e.freight_amount,
             e.driver_advance, e.diesel, e.party_advance, e.bilty_charge, e.ac_transfer,
-            e.total_deduction, e.balance, e.received_amount, e.payment_status, e.remarks
+            e.total_deduction, e.balance, e.received_amount, e.payment_status, e.gps, e.remarks
         ])
 
     return Response(
@@ -1432,7 +1452,7 @@ def export_full_report():
     return render_template(
         "full_backup_report.html",
         sections=sections,
-        generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        generated_at=datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
         autoprint=autoprint,
     )
 
