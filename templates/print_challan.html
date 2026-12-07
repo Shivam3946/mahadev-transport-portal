@@ -66,7 +66,7 @@
       <div class="meta">
         <div>Sr. No. / क्रम सं.: <span class="pill">{{ entry.sr_no }}</span></div>
         <div>Bilty / Challan No.: <strong>{{ entry.challan_no or '-' }}</strong></div>
-        <div>Date / दिनांक: <span class="pill">{{ entry.dispatch_date or '-' }}</span></div>
+        <div>Date / दिनांक: <span class="pill">{{ entry.dispatch_date|dmy }}</span></div>
       </div>
 
       <div class="grid">
