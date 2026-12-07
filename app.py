@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import os
+import re
 from datetime import date, datetime
 
 from dotenv import load_dotenv
@@ -598,7 +599,7 @@ def _render_pdf_bytes(sections):
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4, landscape
-        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import mm
         from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     except ImportError:
@@ -606,49 +607,113 @@ def _render_pdf_bytes(sections):
 
     buf = io.BytesIO()
     page_size = landscape(A4)
+    margin_lr = 6 * mm
+    margin_tb = 8 * mm
+
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=8 * mm,
-        rightMargin=8 * mm,
-        topMargin=10 * mm,
-        bottomMargin=10 * mm,
+        leftMargin=margin_lr,
+        rightMargin=margin_lr,
+        topMargin=margin_tb,
+        bottomMargin=margin_tb,
         title="MAHADEV TRANSPORT Full Backup Report",
     )
     styles = getSampleStyleSheet()
     story = []
 
+    header_style = ParagraphStyle(
+        "PdfHeaderCell",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=6.5,
+        leading=8.0,
+        textColor=colors.white,
+        wordWrap="CJK",
+        splitLongWords=True,
+    )
+    body_style = ParagraphStyle(
+        "PdfBodyCell",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=6.2,
+        leading=7.8,
+        textColor=colors.HexColor("#0f172a"),
+        wordWrap="CJK",
+        splitLongWords=True,
+    )
+
     story.append(Paragraph("<b>MAHADEV TRANSPORT - COMPLETE DATA BACKUP REPORT</b>", styles["Title"]))
     story.append(Paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", styles["Normal"]))
-    story.append(Spacer(1, 5 * mm))
+    story.append(Spacer(1, 4 * mm))
 
-    usable_width = page_size[0] - 16 * mm
+    usable_width = page_size[0] - (2 * margin_lr)
+
+    def _prepare_text(val):
+        raw = "" if val is None else str(val)
+        softened = re.sub(r"([,/;|-])(?=\S)", r"\1 ", raw)
+        softened = re.sub(r"(\S{16})", r"\1 ", softened)
+        escaped = softened.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        return escaped
+
+    def _compute_smart_col_widths(headers, rows, total_w):
+        n = max(1, len(headers))
+        weights = [1.0] * n
+
+        for idx, h in enumerate(headers):
+            hl = str(h).strip().lower()
+            if hl in {"id", "sr"}:
+                weights[idx] = 0.55
+            elif hl in {"date", "challan", "voucher no", "status", "state", "qty", "rate"}:
+                weights[idx] = 0.85
+            elif hl in {"freight", "deduct", "balance", "received", "total deduct", "net payable", "total"}:
+                weights[idx] = 0.95
+            elif hl in {"routes", "route", "vehicles", "vehicle", "party", "party name", "address", "phone numbers"}:
+                weights[idx] = 2.2
+            else:
+                weights[idx] = 1.15
+
+        for r in rows[:100]:
+            for idx in range(min(n, len(r))):
+                cell_str = str(r[idx] or "")
+                max_token = max([len(tok) for tok in cell_str.split()] or [0])
+                if len(cell_str) > 45 or max_token > 18:
+                    weights[idx] = max(weights[idx], 2.5)
+                elif len(cell_str) > 22 or max_token > 12:
+                    weights[idx] = max(weights[idx], 1.75)
+
+        w_sum = sum(weights) or float(n)
+        return [(w / w_sum) * total_w for w in weights]
 
     for sec in sections:
         story.append(Paragraph(f"<b>{sec['title']}</b>", styles["Heading2"]))
         headers = sec["headers"] or ["Info"]
-        rows = sec["rows"] if sec["rows"] else [["No records available" if idx == 0 else "" for idx in range(len(headers))]]
-        table_data = [headers] + rows
+        raw_rows = sec["rows"] if sec["rows"] else [["No records available" if idx == 0 else "" for idx in range(len(headers))]]
 
-        col_count = max(1, len(headers))
-        col_widths = [usable_width / col_count] * col_count
+        col_widths = _compute_smart_col_widths(headers, raw_rows, usable_width)
 
-        tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
+        formatted_header_row = [Paragraph(_prepare_text(h), header_style) for h in headers]
+        formatted_body_rows = [
+            [Paragraph(_prepare_text(cell), body_style) for cell in r]
+            for r in raw_rows
+        ]
+        table_data = [formatted_header_row] + formatted_body_rows
+
+        tbl = Table(table_data, colWidths=col_widths, repeatRows=1, splitByRow=1)
         tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f294a")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 6.5),
             ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#94a3b8")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 2),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-            ("TOPPADDING", (0, 0), (-1, -1), 2),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 3),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]))
         story.append(tbl)
-        story.append(Spacer(1, 6 * mm))
+        story.append(Spacer(1, 5 * mm))
 
     doc.build(story)
     return buf.getvalue()
