@@ -68,12 +68,9 @@
     }
     .party-single-row-inputs {
       display: grid;
-      grid-template-columns: 1fr 1.4fr 175px;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 10px;
       margin-bottom: 12px;
-    }
-    @media (max-width: 820px) {
-      .party-single-row-inputs { grid-template-columns: 1fr; }
     }
     label {
       display: block;
@@ -250,6 +247,12 @@
       font-weight: 900;
       font-size: 0.82rem;
       border-top: 2px solid #0f294a;
+      border-bottom: 1.5px solid #0f294a;
+    }
+    table.p-table tr.carry-summary-row td {
+      background: #fef3c7;
+      font-weight: 900;
+      font-size: 0.82rem;
       border-bottom: 2px solid #0f294a;
     }
 
@@ -377,7 +380,7 @@
 
   <div class="editor-box">
     <div class="editor-head">
-      <span>🏢 Party Details Form (Company Header Permanent · Party Name + Address in One Row · Phone Row Below · All Optional)</span>
+      <span>🏢 Party Details Form (Company Header Permanent · Prev. Due &amp; Due Month Auto Carryover · All Optional)</span>
       <div style="display: flex; gap: 8px; flex-wrap: wrap;">
         <button type="button" onclick="stepBack()" id="edBackBtn" class="btn btn-outline btn-sm" disabled>⬅️ Back Step</button>
         <button type="button" onclick="stepForward()" id="edForwardBtn" class="btn btn-outline btn-sm" disabled>➡️ Forward</button>
@@ -389,19 +392,27 @@
 
     <input type="hidden" id="in_party_id" value="" />
 
-    <!-- Single Row Inputs for Party Name + Party Address -->
+    <!-- Single Row Inputs for Party Name + Party Address + Date + Prev. Due + Due Month -->
     <div class="party-single-row-inputs">
       <div>
         <label>Party Name (Optional)</label>
-        <input type="text" id="in_party_name" placeholder="e.g. ARYAN CONSTRUCTION" oninput="scheduleRender()" />
+        <input type="text" id="in_party_name" placeholder="e.g. ARYAN CONSTRUCTION" oninput="onPartyNameChange()" />
       </div>
       <div>
         <label>Party Address (Same Row as Party Name - Optional)</label>
-        <input type="text" id="in_party_address" placeholder="e.g. CHHAPRA BIHAR NOV 2026" oninput="scheduleRender()" />
+        <input type="text" id="in_party_address" placeholder="e.g. CHHAPRA BIHAR" oninput="scheduleRender()" />
       </div>
       <div>
         <label>Date (Optional)</label>
         <input type="date" id="in_entry_date" value="{{ today_str }}" oninput="scheduleRender()" />
+      </div>
+      <div>
+        <label>Prev. Due (Auto Carryover ₹)</label>
+        <input type="number" step="0.01" id="in_prev_due" placeholder="0.00" oninput="scheduleRender()" />
+      </div>
+      <div>
+        <label>Due Month (Bakaya Month)</label>
+        <input type="text" id="in_due_month" placeholder="e.g. November 2026" oninput="scheduleRender()" />
       </div>
     </div>
 
@@ -473,7 +484,8 @@
             <th rowspan="2">Account<br>Transfer</th>
             <th rowspan="2">Total</th>
             <th rowspan="2">Balance</th>
-            <th rowspan="2">Party<br>Name</th>
+            <th rowspan="2">Prev.<br>Due</th>
+            <th rowspan="2">Due<br>Month</th>
           </tr>
         </thead>
         <tbody id="partyTableBody"></tbody>
@@ -533,6 +545,8 @@
             <th>Address</th>
             <th>Phone Numbers</th>
             <th>Vehicles</th>
+            <th>Prev. Due (₹)</th>
+            <th>Due Month</th>
             <th>Freight (₹)</th>
             <th>Total (₹)</th>
             <th>Balance (₹)</th>
@@ -551,6 +565,8 @@
             <td class="col-addr">{{ p.party_address or '-' }}</td>
             <td class="col-mobs">{{ p.mobile_numbers_text or '-' }}</td>
             <td class="col-vehs">{{ p.vehicles_summary or '-' }}</td>
+            <td class="col-prev-due">₹0.00</td>
+            <td class="col-due-month">-</td>
             <td class="col-freight">₹{{ "{:,.2f}".format(p.total_freight or 0) }}</td>
             <td class="col-deduct">₹{{ "{:,.2f}".format(p.total_deduct or 0) }}</td>
             <td class="col-balance"><strong style="color:#15803d;">₹{{ "{:,.2f}".format(p.total_balance or 0) }}</strong></td>
@@ -578,7 +594,7 @@
           </tr>
           {% else %}
           <tr id="emptyPartyHistoryRow">
-            <td colspan="10" style="text-align:center; color:#64748b; padding:14px;">
+            <td colspan="12" style="text-align:center; color:#64748b; padding:14px;">
               No saved party records found for this filter.
             </td>
           </tr>
@@ -604,8 +620,10 @@
   </div>
 
   <script>
-    let latestPartyTotals = { freight: 0, total_deduct: 0, balance: 0 };
+    const SERVER_PARTY_DUE_MAP = {{ party_due_map|default({})|tojson }};
+    let latestPartyTotals = { freight: 0, total_deduct: 0, rows_balance: 0, prev_due: 0, balance: 0 };
     let renderRafId = null;
+    let dueMonthManuallyEdited = false;
 
     const stepHistory = [];
     let stepCursor = -1;
@@ -637,6 +655,28 @@
     function txtVal(el, fallback = "") { return el && el.value.trim() ? el.value.trim() : fallback; }
     function fmt2(n) { return (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function fmt3(n) { return (Number(n) || 0).toFixed(3); }
+
+    function onPartyNameChange() {
+      if (getActivePartyId() === null) {
+        const key = txtVal(document.getElementById("in_party_name")).toLowerCase();
+        const found = SERVER_PARTY_DUE_MAP[key];
+        const prevDueEl = document.getElementById("in_prev_due");
+        const dueMonthEl = document.getElementById("in_due_month");
+        if (found && Number(found.prev_due || 0) > 0) {
+          if (prevDueEl) prevDueEl.value = Number(found.prev_due).toFixed(2);
+          if (dueMonthEl && !dueMonthManuallyEdited) {
+            dueMonthEl.value = found.due_month || "";
+          }
+        }
+      }
+      scheduleRender();
+    }
+
+    document.addEventListener("input", (e) => {
+      if (e.target && e.target.id === "in_due_month") {
+        dueMonthManuallyEdited = true;
+      }
+    });
 
     function getActivePartyId() {
       const raw = (document.getElementById("in_party_id").value || "").trim();
@@ -759,6 +799,8 @@
         document.getElementById("in_party_name").value = data.party_name || "";
         document.getElementById("in_party_address").value = data.party_address || "";
         document.getElementById("in_entry_date").value = data.entry_date || "";
+        document.getElementById("in_prev_due").value = data.prev_due ?? "";
+        document.getElementById("in_due_month").value = data.due_month || "";
 
         const mobWrap = document.getElementById("mobileInputsContainer");
         mobWrap.innerHTML = "";
@@ -848,7 +890,6 @@
             <div><label>Account Transfer (Opt)</label><input type="number" step="0.01" class="r-atrans" value="${escAttr(r.account_transfer || "")}" placeholder="0" oninput="scheduleRender()" /></div>
             <div><label>Total (Opt)</label><input type="number" step="0.01" class="r-tot" value="${escAttr(r.total_amt || "")}" placeholder="Auto" oninput="scheduleRender()" /></div>
             <div><label>Balance (Opt)</label><input type="number" step="0.01" class="r-bal" value="${escAttr(r.balance_amt || "")}" placeholder="Auto" oninput="scheduleRender()" /></div>
-            <div><label>Party Name (Opt)</label><input type="text" class="r-pname" value="${escAttr(r.party_name || "")}" placeholder="Optional" oninput="scheduleRender()" /></div>
           </div>
         </div>
       `;
@@ -890,6 +931,9 @@
         ? ("Phone No.: " + mobiles.join("   |   "))
         : "Phone No.: -";
 
+      const prevDueVal = numVal(document.getElementById("in_prev_due"));
+      const dueMonthVal = txtVal(document.getElementById("in_due_month"), "");
+
       const tbody = document.getElementById("partyTableBody");
       const fragment = document.createDocumentFragment();
 
@@ -918,8 +962,6 @@
         const balEl = card.querySelector(".r-bal");
         const bal = balEl && balEl.value.trim() !== "" ? numVal(balEl) : (famt - tot);
 
-        const pname = txtVal(card.querySelector(".r-pname"), "");
-
         sumCQty += cqty;
         sumRQty += rqty;
         sumFreight += famt;
@@ -943,7 +985,8 @@
           <td>${aTrans ? fmt2(aTrans) : ""}</td>
           <td>${tot ? fmt2(tot) : ""}</td>
           <td><strong>${fmt2(bal)}</strong></td>
-          <td>${escHtml(pname)}</td>
+          <td>${idx === 0 && prevDueVal ? fmt2(prevDueVal) : ""}</td>
+          <td>${idx === 0 ? escHtml(dueMonthVal) : ""}</td>
         `;
         fragment.appendChild(tr);
       });
@@ -960,12 +1003,32 @@
         <td>${fmt2(sumATrans)}</td>
         <td>${fmt2(sumTot)}</td>
         <td>${fmt2(sumBal)}</td>
-        <td></td>
+        <td>${fmt2(prevDueVal)}</td>
+        <td>${escHtml(dueMonthVal || "-")}</td>
       `;
       fragment.appendChild(grandTr);
+
+      const cumulativeBalance = sumBal + prevDueVal;
+      const carryTr = document.createElement("tr");
+      carryTr.className = "carry-summary-row";
+      carryTr.innerHTML = `
+        <td colspan="11" style="text-align:right; padding-right:8px;">Cumulative Total (Including Prev. Due):</td>
+        <td>${fmt2(sumTot)}</td>
+        <td>${fmt2(cumulativeBalance)}</td>
+        <td>${fmt2(prevDueVal)}</td>
+        <td>${escHtml(dueMonthVal || "-")}</td>
+      `;
+      fragment.appendChild(carryTr);
+
       tbody.replaceChildren(fragment);
 
-      latestPartyTotals = { freight: sumFreight, total_deduct: sumTot, balance: sumBal };
+      latestPartyTotals = {
+        freight: sumFreight,
+        total_deduct: sumTot,
+        rows_balance: sumBal,
+        prev_due: prevDueVal,
+        balance: cumulativeBalance,
+      };
     }
 
     function collectPartyPayload() {
@@ -985,7 +1048,6 @@
           account_transfer: card.querySelector(".r-atrans").value,
           total_amt: card.querySelector(".r-tot").value,
           balance_amt: card.querySelector(".r-bal").value,
-          party_name: card.querySelector(".r-pname").value,
         });
       });
 
@@ -996,6 +1058,8 @@
         party_name: document.getElementById("in_party_name").value,
         party_address: document.getElementById("in_party_address").value,
         entry_date: document.getElementById("in_entry_date").value,
+        prev_due: document.getElementById("in_prev_due").value,
+        due_month: document.getElementById("in_due_month").value,
         mobiles: getMobileValues(),
         rows: rows,
       };
@@ -1019,6 +1083,21 @@
       if (bEl) bEl.textContent = "₹" + fmt2(totalB);
     }
 
+    function hydrateHistoryRowDueCells(tr) {
+      if (!tr) return;
+      const viewBtn = tr.querySelector(".view-party-btn");
+      let pdata = {};
+      if (viewBtn) {
+        try { pdata = JSON.parse(viewBtn.getAttribute("data-payload") || "{}"); } catch (e) { pdata = {}; }
+      }
+      const prevDueVal = parseFloat(pdata.prev_due || "0") || 0;
+      const dueMonthVal = String(pdata.due_month || "").trim() || "-";
+      const cPrev = tr.querySelector(".col-prev-due");
+      const cMonth = tr.querySelector(".col-due-month");
+      if (cPrev) cPrev.textContent = "₹" + fmt2(prevDueVal);
+      if (cMonth) cMonth.textContent = dueMonthVal;
+    }
+
     function bindHistoryRowButtons(tr) {
       if (!tr) return;
       const pid = tr.getAttribute("data-party-id") || tr.id.replace("party-row-", "");
@@ -1035,6 +1114,7 @@
       if (printBtn) {
         printBtn.onclick = () => loadPartyIntoForm(pid, printBtn.getAttribute("data-payload"), true, true);
       }
+      hydrateHistoryRowDueCells(tr);
     }
 
     function syncSavedRecordToHistoryAndView(rec, fallbackPayloadObj) {
@@ -1056,6 +1136,8 @@
           <td class="col-addr"></td>
           <td class="col-mobs"></td>
           <td class="col-vehs"></td>
+          <td class="col-prev-due"></td>
+          <td class="col-due-month"></td>
           <td class="col-freight"></td>
           <td class="col-deduct"></td>
           <td class="col-balance"></td>
@@ -1089,6 +1171,8 @@
         const cAddr = tr.querySelector(".col-addr");
         const cMobs = tr.querySelector(".col-mobs");
         const cVehs = tr.querySelector(".col-vehs");
+        const cPrev = tr.querySelector(".col-prev-due");
+        const cMonth = tr.querySelector(".col-due-month");
         const cFreight = tr.querySelector(".col-freight");
         const cDeduct = tr.querySelector(".col-deduct");
         const cBalance = tr.querySelector(".col-balance");
@@ -1098,6 +1182,8 @@
         if (cAddr) cAddr.textContent = rec.party_address || "-";
         if (cMobs) cMobs.textContent = rec.mobile_numbers_text || "-";
         if (cVehs) cVehs.textContent = rec.vehicles_summary || "-";
+        if (cPrev) cPrev.textContent = "₹" + fmt2(rec.prev_due || 0);
+        if (cMonth) cMonth.textContent = rec.due_month || "-";
         if (cFreight) cFreight.textContent = "₹" + fmt2(rec.total_freight || 0);
         if (cDeduct) cDeduct.textContent = "₹" + fmt2(rec.total_deduct || 0);
         if (cBalance) cBalance.innerHTML = `<strong style="color:#15803d;">₹${fmt2(rec.total_balance || 0)}</strong>`;
@@ -1139,6 +1225,12 @@
 
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
+        if (data.prev_due !== undefined) {
+          document.getElementById("in_prev_due").value = Number(data.prev_due).toFixed(2);
+        }
+        if (data.due_month !== undefined) {
+          document.getElementById("in_due_month").value = data.due_month || "";
+        }
         document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
 
@@ -1149,11 +1241,18 @@
           party_address: payload.party_address || "-",
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
           vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
+          prev_due: data.prev_due ?? latestPartyTotals.prev_due,
+          due_month: data.due_month || "-",
           total_freight: data.total_freight || latestPartyTotals.freight,
           total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
           total_balance: data.total_balance || latestPartyTotals.balance,
           is_archived: false,
-          payload_json: JSON.stringify({ ...payload, party_id: Number(savedId) }),
+          payload_json: JSON.stringify({
+            ...payload,
+            party_id: Number(savedId),
+            prev_due: data.prev_due ?? latestPartyTotals.prev_due,
+            due_month: data.due_month || "",
+          }),
         };
 
         syncSavedRecordToHistoryAndView(recObj, payload);
@@ -1178,8 +1277,9 @@
       document.getElementById("savePartyModalSummary").innerHTML = `
         <strong>Action:</strong> ${modeText}<br>
         <strong>Party Name:</strong> ${escAttr(pName)} &nbsp;|&nbsp; <strong>Date:</strong> ${escAttr(pDate)}<br>
+        <strong>Prev. Due:</strong> ₹${fmt2(latestPartyTotals.prev_due)} (${escHtml(txtVal(document.getElementById("in_due_month"), "-"))})<br>
         <strong>Total Freight:</strong> ₹${fmt2(latestPartyTotals.freight)}<br>
-        <strong>Balance:</strong> ₹${fmt2(latestPartyTotals.balance)}<br><br>
+        <strong>Cumulative Balance:</strong> ₹${fmt2(latestPartyTotals.balance)}<br><br>
         <strong>Save &amp; Print</strong> दबाते ही यह डेटाबेस में सेव हो जाएगा और प्रिंट/PDF बॉक्स खुल जाएगा।
       `;
       document.getElementById("savePartyPrintModal").style.display = "flex";
@@ -1209,6 +1309,12 @@
         }
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
+        if (data.prev_due !== undefined) {
+          document.getElementById("in_prev_due").value = Number(data.prev_due).toFixed(2);
+        }
+        if (data.due_month !== undefined) {
+          document.getElementById("in_due_month").value = data.due_month || "";
+        }
         document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
 
@@ -1219,11 +1325,18 @@
           party_address: payload.party_address || "-",
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
           vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
+          prev_due: data.prev_due ?? latestPartyTotals.prev_due,
+          due_month: data.due_month || "-",
           total_freight: data.total_freight || latestPartyTotals.freight,
           total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
           total_balance: data.total_balance || latestPartyTotals.balance,
           is_archived: false,
-          payload_json: JSON.stringify({ ...payload, party_id: Number(savedId) }),
+          payload_json: JSON.stringify({
+            ...payload,
+            party_id: Number(savedId),
+            prev_due: data.prev_due ?? latestPartyTotals.prev_due,
+            due_month: data.due_month || "",
+          }),
         };
 
         syncSavedRecordToHistoryAndView(recObj, payload);
@@ -1256,6 +1369,9 @@
       document.getElementById("in_party_name").value = data.party_name || "";
       document.getElementById("in_party_address").value = data.party_address || "";
       document.getElementById("in_entry_date").value = data.entry_date || "{{ today_str }}";
+      document.getElementById("in_prev_due").value = data.prev_due ?? "";
+      document.getElementById("in_due_month").value = data.due_month || "";
+      dueMonthManuallyEdited = Boolean(data.due_month);
 
       const mobWrap = document.getElementById("mobileInputsContainer");
       mobWrap.innerHTML = "";
@@ -1285,12 +1401,15 @@
 
     function startNewPartyForm() {
       recordBeforeChange(false);
+      dueMonthManuallyEdited = false;
       document.getElementById("in_party_id").value = "";
       document.getElementById("editingBadge").textContent = "Mode: New Party";
       updatePartySaveLabels("");
       document.getElementById("in_party_name").value = "";
       document.getElementById("in_party_address").value = "";
       document.getElementById("in_entry_date").value = "{{ today_str }}";
+      document.getElementById("in_prev_due").value = "";
+      document.getElementById("in_due_month").value = "";
 
       const mobWrap = document.getElementById("mobileInputsContainer");
       mobWrap.innerHTML = "";
