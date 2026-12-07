@@ -66,7 +66,7 @@ def fmt_date_dmy(val):
     s = str(val).strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
     if m:
-        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+        return f"{m.group(3)}-{m[2]}-{m[1]}"
     return s
 
 
@@ -462,6 +462,8 @@ def _compute_party_totals(rows_list, prev_due=0.0):
     sum_acc_trans = 0.0
     sum_total_deduct = 0.0
     sum_balance = 0.0
+    sum_row_prev_due = 0.0
+    due_months = []
     vehicles = []
 
     for r in (rows_list or []):
@@ -484,6 +486,11 @@ def _compute_party_totals(rows_list, prev_due=0.0):
         b_raw = str(r.get("balance_amt") if r.get("balance_amt") is not None else "").strip()
         b_amt = to_float(b_raw) if b_raw != "" else round(famt - t_amt, 2)
 
+        r_prev_due = to_float(r.get("prev_due"))
+        r_due_month = (r.get("due_month") or "").strip()
+        if r_due_month and r_due_month not in due_months:
+            due_months.append(r_due_month)
+
         sum_cqty += cqty
         sum_rqty += rqty
         sum_freight += famt
@@ -491,9 +498,10 @@ def _compute_party_totals(rows_list, prev_due=0.0):
         sum_acc_trans += a_trans
         sum_total_deduct += t_amt
         sum_balance += b_amt
+        sum_row_prev_due += r_prev_due
 
-    prev_due_val = round(to_float(prev_due), 2)
-    cumulative_balance = round(sum_balance + prev_due_val, 2)
+    effective_prev_due = round(sum_row_prev_due if sum_row_prev_due > 0 else to_float(prev_due), 2)
+    cumulative_balance = round(sum_balance + effective_prev_due, 2)
 
     return {
         "cqty": round(sum_cqty, 3),
@@ -503,7 +511,8 @@ def _compute_party_totals(rows_list, prev_due=0.0):
         "account_transfer": round(sum_acc_trans, 2),
         "total_deduct": round(sum_total_deduct, 2),
         "rows_balance": round(sum_balance, 2),
-        "prev_due": prev_due_val,
+        "prev_due": effective_prev_due,
+        "due_month": ", ".join(due_months),
         "balance": cumulative_balance,
         "vehicles_summary": ", ".join(dict.fromkeys(vehicles)),
     }
@@ -1322,13 +1331,22 @@ def save_party_detail():
         due_lookup = _build_party_due_lookup(exclude_id=party_id)
         matched_due = due_lookup.get(party_name.lower(), {"prev_due": 0.0, "due_month": ""})
 
+        account_no = (data.get("account_no") or "").strip()
+        ifsc_code = (data.get("ifsc_code") or "").strip().upper()
+        bank_name = (data.get("bank_name") or "").strip()
+
         raw_prev_due = str(data.get("prev_due") if data.get("prev_due") is not None else "").strip()
         prev_due_val = to_float(raw_prev_due) if raw_prev_due != "" else matched_due["prev_due"]
-        due_month_val = (data.get("due_month") or "").strip() or (matched_due["due_month"] if prev_due_val > 0 else "")
 
         mobiles = [str(m or "").strip() for m in (data.get("mobiles") or []) if str(m or "").strip()]
         rows_list = data.get("rows") or []
         totals = _compute_party_totals(rows_list, prev_due=prev_due_val)
+
+        due_month_val = (
+            (data.get("due_month") or "").strip()
+            or totals["due_month"]
+            or (matched_due["due_month"] if totals["prev_due"] > 0 else "")
+        )
 
         if party_id is not None:
             p = db.session.get(PartyDetail, party_id)
@@ -1339,6 +1357,9 @@ def save_party_detail():
             db.session.add(p)
 
         data["party_name"] = party_name
+        data["account_no"] = account_no
+        data["ifsc_code"] = ifsc_code
+        data["bank_name"] = bank_name
         data["prev_due"] = totals["prev_due"]
         data["due_month"] = due_month_val
         data["mobiles"] = mobiles
@@ -1364,6 +1385,9 @@ def save_party_detail():
             "total_balance": totals["balance"],
             "prev_due": totals["prev_due"],
             "due_month": due_month_val,
+            "account_no": account_no,
+            "ifsc_code": ifsc_code,
+            "bank_name": bank_name,
             "record": {
                 "id": p.id,
                 "entry_date": fmt_date_dmy(p.entry_date) if p.entry_date else "-",
@@ -1371,6 +1395,9 @@ def save_party_detail():
                 "party_address": p.party_address or "-",
                 "mobile_numbers_text": p.mobile_numbers_text or "-",
                 "vehicles_summary": p.vehicles_summary or "-",
+                "account_no": account_no or "-",
+                "ifsc_code": ifsc_code or "-",
+                "bank_name": bank_name or "-",
                 "prev_due": totals["prev_due"],
                 "due_month": due_month_val or "-",
                 "total_freight": p.total_freight or 0.0,
