@@ -546,7 +546,7 @@
               data-deduct="{{ p.total_deduct or 0 }}"
               data-balance="{{ p.total_balance or 0 }}">
             <td><strong>{{ p.id }}</strong></td>
-            <td class="col-date">{{ p.entry_date or '-' }}</td>
+            <td class="col-date">{{ p.entry_date|dmy }}</td>
             <td class="col-name"><strong>{{ p.party_name or '-' }}</strong></td>
             <td class="col-addr">{{ p.party_address or '-' }}</td>
             <td class="col-mobs">{{ p.mobile_numbers_text or '-' }}</td>
@@ -623,6 +623,14 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
+    }
+
+    function fmtDateDMY(val, fallback = "-") {
+      const s = String(val ?? "").trim();
+      if (!s || s === "-") return fallback;
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+      return s;
     }
 
     function numVal(el) { return el ? (parseFloat(el.value) || 0) : 0; }
@@ -890,7 +898,7 @@
       document.querySelectorAll("#partyRowsContainer .entry-row-card").forEach((card, idx) => {
         const sr = txtVal(card.querySelector(".r-sr"), String(idx + 1));
         const cno = txtVal(card.querySelector(".r-cno"), "");
-        const cdate = txtVal(card.querySelector(".r-cdate"), "");
+        const cdate = fmtDateDMY(txtVal(card.querySelector(".r-cdate"), ""), "");
         const loc = txtVal(card.querySelector(".r-loc"), "");
         const veh = txtVal(card.querySelector(".r-veh"), "");
         const cqty = numVal(card.querySelector(".r-cqty"));
@@ -1085,7 +1093,7 @@
         const cDeduct = tr.querySelector(".col-deduct");
         const cBalance = tr.querySelector(".col-balance");
 
-        if (cDate) cDate.textContent = rec.entry_date || "-";
+        if (cDate) cDate.textContent = fmtDateDMY(rec.entry_date, "-");
         if (cName) cName.innerHTML = `<strong>${escHtml(rec.party_name || "-")}</strong>`;
         if (cAddr) cAddr.textContent = rec.party_address || "-";
         if (cMobs) cMobs.textContent = rec.mobile_numbers_text || "-";
@@ -1136,7 +1144,7 @@
 
         const recObj = data.record || {
           id: savedId,
-          entry_date: payload.entry_date || "-",
+          entry_date: fmtDateDMY(payload.entry_date, "-"),
           party_name: payload.party_name || "-",
           party_address: payload.party_address || "-",
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
@@ -1164,7 +1172,7 @@
       renderPartySheet();
       setPartySheetVisible(true, false);
       const pName = txtVal(document.getElementById("in_party_name"), "Optional/Blank");
-      const pDate = txtVal(document.getElementById("in_entry_date"), "-");
+      const pDate = fmtDateDMY(txtVal(document.getElementById("in_entry_date"), "-"));
       const pId = getActivePartyId();
       const modeText = pId ? `Update Party #${escAttr(pId)}` : "Save New Party";
       document.getElementById("savePartyModalSummary").innerHTML = `
@@ -1206,7 +1214,7 @@
 
         const recObj = data.record || {
           id: savedId,
-          entry_date: payload.entry_date || "-",
+          entry_date: fmtDateDMY(payload.entry_date, "-"),
           party_name: payload.party_name || "-",
           party_address: payload.party_address || "-",
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
