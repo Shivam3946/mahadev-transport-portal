@@ -288,6 +288,10 @@
       color: #fff;
       font-weight: 800;
     }
+    table.hist-table tr.row-highlight {
+      background: #fef9c3;
+      transition: background 0.6s ease;
+    }
 
     .modal-backdrop {
       display: none;
@@ -513,10 +517,10 @@
     </form>
 
     <div class="period-stats">
-      <div>Filtered Records: <span style="color:#0f294a;">{{ party_records|length }}</span></div>
-      <div>Total Freight: <span style="color:#0f294a;">₹{{ "{:,.2f}".format(period_total_freight) }}</span></div>
-      <div>Total Deduct: <span style="color:#b91c1c;">₹{{ "{:,.2f}".format(period_total_deduct) }}</span></div>
-      <div>Total Balance: <span style="color:#15803d;">₹{{ "{:,.2f}".format(period_total_balance) }}</span></div>
+      <div>Filtered Records: <span id="statCount" style="color:#0f294a;">{{ party_records|length }}</span></div>
+      <div>Total Freight: <span id="statFreight" style="color:#0f294a;">₹{{ "{:,.2f}".format(period_total_freight) }}</span></div>
+      <div>Total Deduct: <span id="statDeduct" style="color:#b91c1c;">₹{{ "{:,.2f}".format(period_total_deduct) }}</span></div>
+      <div>Total Balance: <span id="statBalance" style="color:#15803d;">₹{{ "{:,.2f}".format(period_total_balance) }}</span></div>
     </div>
 
     <div class="table-wrap">
@@ -535,18 +539,21 @@
             <th>Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="partyHistoryTbody">
           {% for p in party_records %}
-          <tr id="party-row-{{ p.id }}">
+          <tr id="party-row-{{ p.id }}"
+              data-freight="{{ p.total_freight or 0 }}"
+              data-deduct="{{ p.total_deduct or 0 }}"
+              data-balance="{{ p.total_balance or 0 }}">
             <td><strong>{{ p.id }}</strong></td>
-            <td>{{ p.entry_date or '-' }}</td>
-            <td><strong>{{ p.party_name or '-' }}</strong></td>
-            <td>{{ p.party_address or '-' }}</td>
-            <td>{{ p.mobile_numbers_text or '-' }}</td>
-            <td>{{ p.vehicles_summary or '-' }}</td>
-            <td>₹{{ "{:,.2f}".format(p.total_freight or 0) }}</td>
-            <td>₹{{ "{:,.2f}".format(p.total_deduct or 0) }}</td>
-            <td><strong style="color:#15803d;">₹{{ "{:,.2f}".format(p.total_balance or 0) }}</strong></td>
+            <td class="col-date">{{ p.entry_date or '-' }}</td>
+            <td class="col-name"><strong>{{ p.party_name or '-' }}</strong></td>
+            <td class="col-addr">{{ p.party_address or '-' }}</td>
+            <td class="col-mobs">{{ p.mobile_numbers_text or '-' }}</td>
+            <td class="col-vehs">{{ p.vehicles_summary or '-' }}</td>
+            <td class="col-freight">₹{{ "{:,.2f}".format(p.total_freight or 0) }}</td>
+            <td class="col-deduct">₹{{ "{:,.2f}".format(p.total_deduct or 0) }}</td>
+            <td class="col-balance"><strong style="color:#15803d;">₹{{ "{:,.2f}".format(p.total_balance or 0) }}</strong></td>
             <td style="white-space: nowrap;">
               <button type="button" class="btn btn-navy btn-sm view-party-btn"
                       data-party-id="{{ p.id }}"
@@ -570,7 +577,7 @@
             </td>
           </tr>
           {% else %}
-          <tr>
+          <tr id="emptyPartyHistoryRow">
             <td colspan="10" style="text-align:center; color:#64748b; padding:14px;">
               No saved party records found for this filter.
             </td>
@@ -609,6 +616,13 @@
         .replace(/&/g, "&amp;")
         .replace(/"/g, "&quot;")
         .replace(/</g, "&lt;");
+    }
+
+    function escHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
     }
 
     function numVal(el) { return el ? (parseFloat(el.value) || 0) : 0; }
@@ -908,11 +922,11 @@
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td>${sr}</td>
-          <td>${cno}</td>
-          <td>${cdate}</td>
-          <td>${loc}</td>
-          <td><strong>${veh}</strong></td>
+          <td>${escHtml(sr)}</td>
+          <td>${escHtml(cno)}</td>
+          <td>${escHtml(cdate)}</td>
+          <td>${escHtml(loc)}</td>
+          <td><strong>${escHtml(veh)}</strong></td>
           <td>${cqty ? fmt3(cqty) : ""}</td>
           <td>${rqty ? fmt3(rqty) : ""}</td>
           <td>${rate ? fmt2(rate) : ""}</td>
@@ -921,7 +935,7 @@
           <td>${aTrans ? fmt2(aTrans) : ""}</td>
           <td>${tot ? fmt2(tot) : ""}</td>
           <td><strong>${fmt2(bal)}</strong></td>
-          <td>${pname}</td>
+          <td>${escHtml(pname)}</td>
         `;
         fragment.appendChild(tr);
       });
@@ -979,11 +993,127 @@
       };
     }
 
+    function recalculatePeriodSummaryStats() {
+      const rows = document.querySelectorAll("#partyHistoryTbody tr[id^='party-row-']");
+      let totalF = 0, totalD = 0, totalB = 0;
+      rows.forEach(tr => {
+        totalF += parseFloat(tr.getAttribute("data-freight") || "0") || 0;
+        totalD += parseFloat(tr.getAttribute("data-deduct") || "0") || 0;
+        totalB += parseFloat(tr.getAttribute("data-balance") || "0") || 0;
+      });
+      const cEl = document.getElementById("statCount");
+      const fEl = document.getElementById("statFreight");
+      const dEl = document.getElementById("statDeduct");
+      const bEl = document.getElementById("statBalance");
+      if (cEl) cEl.textContent = String(rows.length);
+      if (fEl) fEl.textContent = "₹" + fmt2(totalF);
+      if (dEl) dEl.textContent = "₹" + fmt2(totalD);
+      if (bEl) bEl.textContent = "₹" + fmt2(totalB);
+    }
+
+    function bindHistoryRowButtons(tr) {
+      if (!tr) return;
+      const pid = tr.getAttribute("data-party-id") || tr.id.replace("party-row-", "");
+      const viewBtn = tr.querySelector(".view-party-btn");
+      const editBtn = tr.querySelector(".edit-party-btn");
+      const printBtn = tr.querySelector(".print-party-btn");
+
+      if (viewBtn) {
+        viewBtn.onclick = () => loadPartyIntoForm(pid, viewBtn.getAttribute("data-payload"), true, false);
+      }
+      if (editBtn) {
+        editBtn.onclick = () => loadPartyIntoForm(pid, editBtn.getAttribute("data-payload"), false, false);
+      }
+      if (printBtn) {
+        printBtn.onclick = () => loadPartyIntoForm(pid, printBtn.getAttribute("data-payload"), true, true);
+      }
+    }
+
+    function syncSavedRecordToHistoryAndView(rec, fallbackPayloadObj) {
+      if (!rec || !rec.id) return;
+      const pid = String(rec.id);
+      const freshPayloadStr = rec.payload_json || JSON.stringify(fallbackPayloadObj || {});
+      const tbody = document.getElementById("partyHistoryTbody");
+      const emptyRow = document.getElementById("emptyPartyHistoryRow");
+      if (emptyRow) emptyRow.remove();
+
+      let tr = document.getElementById("party-row-" + pid);
+      if (!tr && tbody) {
+        tr = document.createElement("tr");
+        tr.id = "party-row-" + pid;
+        tr.innerHTML = `
+          <td><strong>${escHtml(pid)}</strong></td>
+          <td class="col-date"></td>
+          <td class="col-name"></td>
+          <td class="col-addr"></td>
+          <td class="col-mobs"></td>
+          <td class="col-vehs"></td>
+          <td class="col-freight"></td>
+          <td class="col-deduct"></td>
+          <td class="col-balance"></td>
+          <td style="white-space: nowrap;">
+            <button type="button" class="btn btn-navy btn-sm view-party-btn" data-party-id="${escAttr(pid)}">👁️ View</button>
+            <button type="button" class="btn btn-green btn-sm edit-party-btn" data-party-id="${escAttr(pid)}">✏️ Edit</button>
+            <button type="button" class="btn btn-outline btn-sm print-party-btn" data-party-id="${escAttr(pid)}">🖨️ Print</button>
+            <form method="POST" action="/party-details/${encodeURIComponent(pid)}/archive" style="display:inline;">
+              <button type="submit" class="btn btn-amber btn-sm"
+                      onclick="return confirm('Toggle archive status for Party #${escAttr(pid)}?');">
+                📦 ${rec.is_archived ? "Unarchive" : "Archive"}
+              </button>
+            </form>
+            <form method="POST" action="/party-details/${encodeURIComponent(pid)}/delete" style="display:inline;">
+              <button type="submit" class="btn btn-crimson btn-sm"
+                      onclick="return confirm('Permanently delete Party record #${escAttr(pid)}?');">🗑️ Delete</button>
+            </form>
+          </td>
+        `;
+        tbody.prepend(tr);
+      }
+
+      if (tr) {
+        tr.setAttribute("data-party-id", pid);
+        tr.setAttribute("data-freight", String(rec.total_freight || 0));
+        tr.setAttribute("data-deduct", String(rec.total_deduct || 0));
+        tr.setAttribute("data-balance", String(rec.total_balance || 0));
+
+        const cDate = tr.querySelector(".col-date");
+        const cName = tr.querySelector(".col-name");
+        const cAddr = tr.querySelector(".col-addr");
+        const cMobs = tr.querySelector(".col-mobs");
+        const cVehs = tr.querySelector(".col-vehs");
+        const cFreight = tr.querySelector(".col-freight");
+        const cDeduct = tr.querySelector(".col-deduct");
+        const cBalance = tr.querySelector(".col-balance");
+
+        if (cDate) cDate.textContent = rec.entry_date || "-";
+        if (cName) cName.innerHTML = `<strong>${escHtml(rec.party_name || "-")}</strong>`;
+        if (cAddr) cAddr.textContent = rec.party_address || "-";
+        if (cMobs) cMobs.textContent = rec.mobile_numbers_text || "-";
+        if (cVehs) cVehs.textContent = rec.vehicles_summary || "-";
+        if (cFreight) cFreight.textContent = "₹" + fmt2(rec.total_freight || 0);
+        if (cDeduct) cDeduct.textContent = "₹" + fmt2(rec.total_deduct || 0);
+        if (cBalance) cBalance.innerHTML = `<strong style="color:#15803d;">₹${fmt2(rec.total_balance || 0)}</strong>`;
+
+        tr.querySelectorAll(".view-party-btn, .edit-party-btn, .print-party-btn").forEach(btn => {
+          btn.setAttribute("data-party-id", pid);
+          btn.setAttribute("data-payload", freshPayloadStr);
+        });
+        bindHistoryRowButtons(tr);
+
+        tr.classList.add("row-highlight");
+        setTimeout(() => tr.classList.remove("row-highlight"), 1800);
+      }
+
+      recalculatePeriodSummaryStats();
+    }
+
     async function savePartyOnly() {
       renderPartySheet();
-      const btn = document.getElementById("savePartyBtn");
-      btn.disabled = true;
-      btn.textContent = "Saving...";
+      const saveBtns = ["savePartyBtn", "edSavePartyBtn", "bottomSavePartyBtn"]
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+      saveBtns.forEach(b => { b.disabled = true; b.textContent = "Saving..."; });
+
       try {
         const payload = collectPartyPayload();
         const res = await fetch("{{ url_for('save_party_detail') }}", {
@@ -995,18 +1125,38 @@
         if (!res.ok || !data.ok) {
           alert(data.error || "Save failed");
           updatePartySaveLabels(getActivePartyId());
-          btn.disabled = false;
+          saveBtns.forEach(b => { b.disabled = false; });
           return;
         }
+
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
-        document.getElementById("editingBadge").textContent = "Mode: Editing #" + savedId + " (Unlimited Edits)";
+        document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
-        window.location.href = "{{ url_for('party_details_form', tab=view_tab, q=q, date_from=date_from, date_to=date_to) }}#partyHistory";
+
+        const recObj = data.record || {
+          id: savedId,
+          entry_date: payload.entry_date || "-",
+          party_name: payload.party_name || "-",
+          party_address: payload.party_address || "-",
+          mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
+          vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
+          total_freight: data.total_freight || latestPartyTotals.freight,
+          total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
+          total_balance: data.total_balance || latestPartyTotals.balance,
+          is_archived: false,
+          payload_json: JSON.stringify({ ...payload, party_id: Number(savedId) }),
+        };
+
+        syncSavedRecordToHistoryAndView(recObj, payload);
+        renderPartySheet();
+        setPartySheetVisible(true, true);
+        resetStepHistory();
+        saveBtns.forEach(b => { b.disabled = false; });
       } catch (e) {
         alert("Network error while saving party details.");
         updatePartySaveLabels(getActivePartyId());
-        btn.disabled = false;
+        saveBtns.forEach(b => { b.disabled = false; });
       }
     }
 
@@ -1051,17 +1201,33 @@
         }
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
-        document.getElementById("editingBadge").textContent = "Mode: Saved #" + savedId + " (Unlimited Edits)";
+        document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
+
+        const recObj = data.record || {
+          id: savedId,
+          entry_date: payload.entry_date || "-",
+          party_name: payload.party_name || "-",
+          party_address: payload.party_address || "-",
+          mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
+          vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
+          total_freight: data.total_freight || latestPartyTotals.freight,
+          total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
+          total_balance: data.total_balance || latestPartyTotals.balance,
+          is_archived: false,
+          payload_json: JSON.stringify({ ...payload, party_id: Number(savedId) }),
+        };
+
+        syncSavedRecordToHistoryAndView(recObj, payload);
+        renderPartySheet();
+        resetStepHistory();
+
         closeSavePartyPopup();
         btn.disabled = false;
         btn.textContent = "✓ Save & Print";
 
         setPartySheetVisible(true, false);
         window.print();
-        setTimeout(() => {
-          window.location.href = "{{ url_for('party_details_form', tab=view_tab, q=q, date_from=date_from, date_to=date_to) }}#partyHistory";
-        }, 500);
       } catch (e) {
         alert("Network error while saving party details.");
         btn.disabled = false;
@@ -1129,15 +1295,7 @@
       commitAfterChange();
     }
 
-    document.querySelectorAll(".view-party-btn").forEach(btn => {
-      btn.addEventListener("click", () => loadPartyIntoForm(btn.getAttribute("data-party-id"), btn.getAttribute("data-payload"), true, false));
-    });
-    document.querySelectorAll(".edit-party-btn").forEach(btn => {
-      btn.addEventListener("click", () => loadPartyIntoForm(btn.getAttribute("data-party-id"), btn.getAttribute("data-payload"), false, false));
-    });
-    document.querySelectorAll(".print-party-btn").forEach(btn => {
-      btn.addEventListener("click", () => loadPartyIntoForm(btn.getAttribute("data-party-id"), btn.getAttribute("data-payload"), true, true));
-    });
+    document.querySelectorAll("#partyHistoryTbody tr[id^='party-row-']").forEach(bindHistoryRowButtons);
 
     let lastHiddenAt = 0;
     document.addEventListener("visibilitychange", () => {
