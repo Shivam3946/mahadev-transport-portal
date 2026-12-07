@@ -68,9 +68,12 @@
     }
     .party-single-row-inputs {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: 1fr 1.4fr 185px;
       gap: 10px;
       margin-bottom: 12px;
+    }
+    @media (max-width: 820px) {
+      .party-single-row-inputs { grid-template-columns: 1fr; }
     }
     label {
       display: block;
@@ -92,7 +95,7 @@
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       padding: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .mobile-chips {
       display: flex;
@@ -105,6 +108,42 @@
       align-items: center;
       gap: 6px;
       width: 215px;
+    }
+
+    /* Highlighted Account Details Single Row Right Below Phone Number Row */
+    .account-details-box {
+      background: linear-gradient(90deg, #eff6ff 0%, #fef9c3 100%);
+      border: 1.5px solid #0f294a;
+      border-left: 5px solid #0f294a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 6px rgba(15, 41, 74, 0.08);
+    }
+    .account-details-title {
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #0f294a;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .account-details-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 780px) {
+      .account-details-grid { grid-template-columns: 1fr; }
+    }
+    .account-details-grid input {
+      background: #ffffff;
+      border: 1px solid #64748b;
+      font-weight: 600;
     }
 
     .entry-row-card {
@@ -125,7 +164,7 @@
     }
     .entry-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
       gap: 7px;
     }
 
@@ -215,11 +254,31 @@
       text-align: center;
       font-weight: 800;
       font-style: italic;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       padding: 5px 10px;
       border-left: 1px solid #1e293b;
       border-right: 1px solid #1e293b;
       border-bottom: 1px solid #1e293b;
+    }
+
+    /* Highlighted Account Details Row Right Below Phone Number Row on Sheet */
+    .party-account-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      background: #eff6ff;
+      color: #0f172a;
+      text-align: center;
+      font-weight: 800;
+      font-style: italic;
+      font-size: 0.86rem;
+      padding: 6px 10px;
+      border-left: 1px solid #1e293b;
+      border-right: 1px solid #1e293b;
+      border-bottom: 1.5px solid #0f294a;
+    }
+    .party-account-row span strong {
+      color: #0f294a;
     }
 
     table.p-table {
@@ -245,14 +304,14 @@
     table.p-table tr.grand-total-row td {
       background: #ffff00;
       font-weight: 900;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       border-top: 2px solid #0f294a;
       border-bottom: 1.5px solid #0f294a;
     }
     table.p-table tr.carry-summary-row td {
       background: #fef3c7;
       font-weight: 900;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       border-bottom: 2px solid #0f294a;
     }
 
@@ -380,7 +439,7 @@
 
   <div class="editor-box">
     <div class="editor-head">
-      <span>🏢 Party Details Form (Company Header Permanent · Prev. Due &amp; Due Month Auto Carryover · All Optional)</span>
+      <span>🏢 Party Details Form (Party + Address · Phone Row · Account Details Row · Entry Table with Prev. Due &amp; Due Month)</span>
       <div style="display: flex; gap: 8px; flex-wrap: wrap;">
         <button type="button" onclick="stepBack()" id="edBackBtn" class="btn btn-outline btn-sm" disabled>⬅️ Back Step</button>
         <button type="button" onclick="stepForward()" id="edForwardBtn" class="btn btn-outline btn-sm" disabled>➡️ Forward</button>
@@ -392,7 +451,7 @@
 
     <input type="hidden" id="in_party_id" value="" />
 
-    <!-- Single Row Inputs for Party Name + Party Address + Date + Prev. Due + Due Month -->
+    <!-- Row 1: Party Name + Party Address + Date -->
     <div class="party-single-row-inputs">
       <div>
         <label>Party Name (Optional)</label>
@@ -406,17 +465,9 @@
         <label>Date (Optional)</label>
         <input type="date" id="in_entry_date" value="{{ today_str }}" oninput="scheduleRender()" />
       </div>
-      <div>
-        <label>Prev. Due (Auto Carryover ₹)</label>
-        <input type="number" step="0.01" id="in_prev_due" placeholder="0.00" oninput="scheduleRender()" />
-      </div>
-      <div>
-        <label>Due Month (Bakaya Month)</label>
-        <input type="text" id="in_due_month" placeholder="e.g. November 2026" oninput="scheduleRender()" />
-      </div>
     </div>
 
-    <!-- Separate Phone Number Row Below Party Details -->
+    <!-- Row 2: Phone Number Row Below Party Details -->
     <div class="mobile-list-box">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
         <label style="margin: 0;">Phone Number Row (Below Party Details — Add 2, 3, or More Numbers, Optional)</label>
@@ -425,6 +476,28 @@
       <div class="mobile-chips" id="mobileInputsContainer"></div>
     </div>
 
+    <!-- Row 3: Highlighted Account Details Row Right Below Phone Number Row -->
+    <div class="account-details-box">
+      <div class="account-details-title">
+        🏦 Account Details (Optional)
+      </div>
+      <div class="account-details-grid">
+        <div>
+          <label>Account Number</label>
+          <input type="text" id="in_account_no" placeholder="e.g. 123456789012" oninput="scheduleRender()" />
+        </div>
+        <div>
+          <label>IFSC Code</label>
+          <input type="text" id="in_ifsc_code" placeholder="e.g. SBIN0001234" style="text-transform: uppercase;" oninput="scheduleRender()" />
+        </div>
+        <div>
+          <label>Bank Name</label>
+          <input type="text" id="in_bank_name" placeholder="e.g. State Bank of India" oninput="scheduleRender()" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 4: Party Entry Rows (With Prev. Due & Due Month in place of Party Name column) -->
     <div id="partyRowsContainer"></div>
 
     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
@@ -467,25 +540,32 @@
     <!-- Phone Number Row Right Below Party Details Row -->
     <div class="party-phone-row" id="out_party_mobiles">Phone No.: -</div>
 
+    <!-- Highlighted Account Details Row Right Below Phone Number Row -->
+    <div class="party-account-row">
+      <span><strong>Account No.:</strong> <span id="out_account_no">-</span></span>
+      <span><strong>IFSC Code:</strong> <span id="out_ifsc_code">-</span></span>
+      <span><strong>Bank Name:</strong> <span id="out_bank_name">-</span></span>
+    </div>
+
     <div class="table-wrap">
       <table class="p-table">
         <thead>
           <tr>
-            <th rowspan="2">Sr<br>No</th>
-            <th rowspan="2">Challan<br>No</th>
-            <th rowspan="2">Challan<br>Date</th>
-            <th rowspan="2">Location</th>
-            <th rowspan="2">Vehicle<br>No</th>
-            <th rowspan="2">Challan<br>Qty</th>
-            <th rowspan="2">Receive<br>Qty</th>
-            <th rowspan="2">Rate</th>
-            <th rowspan="2">Freight<br>Amt</th>
-            <th rowspan="2">Driver<br>Adv</th>
-            <th rowspan="2">Account<br>Transfer</th>
-            <th rowspan="2">Total</th>
-            <th rowspan="2">Balance</th>
-            <th rowspan="2">Prev.<br>Due</th>
-            <th rowspan="2">Due<br>Month</th>
+            <th>Sr<br>No</th>
+            <th>Challan<br>No</th>
+            <th>Challan<br>Date</th>
+            <th>Location</th>
+            <th>Vehicle<br>No</th>
+            <th>Challan<br>Qty</th>
+            <th>Receive<br>Qty</th>
+            <th>Rate</th>
+            <th>Freight<br>Amt</th>
+            <th>Driver<br>Adv</th>
+            <th>Account<br>Transfer</th>
+            <th>Total</th>
+            <th>Balance</th>
+            <th>Prev.<br>Due</th>
+            <th>Due<br>Month</th>
           </tr>
         </thead>
         <tbody id="partyTableBody"></tbody>
@@ -623,7 +703,6 @@
     const SERVER_PARTY_DUE_MAP = {{ party_due_map|default({})|tojson }};
     let latestPartyTotals = { freight: 0, total_deduct: 0, rows_balance: 0, prev_due: 0, balance: 0 };
     let renderRafId = null;
-    let dueMonthManuallyEdited = false;
 
     const stepHistory = [];
     let stepCursor = -1;
@@ -660,23 +739,20 @@
       if (getActivePartyId() === null) {
         const key = txtVal(document.getElementById("in_party_name")).toLowerCase();
         const found = SERVER_PARTY_DUE_MAP[key];
-        const prevDueEl = document.getElementById("in_prev_due");
-        const dueMonthEl = document.getElementById("in_due_month");
-        if (found && Number(found.prev_due || 0) > 0) {
-          if (prevDueEl) prevDueEl.value = Number(found.prev_due).toFixed(2);
-          if (dueMonthEl && !dueMonthManuallyEdited) {
-            dueMonthEl.value = found.due_month || "";
+        const firstCard = document.querySelector("#partyRowsContainer .entry-row-card");
+        if (firstCard && found && Number(found.prev_due || 0) > 0) {
+          const prevEl = firstCard.querySelector(".r-prev-due");
+          const monthEl = firstCard.querySelector(".r-due-month");
+          if (prevEl && (!prevEl.value.trim() || parseFloat(prevEl.value) === 0)) {
+            prevEl.value = Number(found.prev_due).toFixed(2);
+          }
+          if (monthEl && !monthEl.value.trim()) {
+            monthEl.value = found.due_month || "";
           }
         }
       }
       scheduleRender();
     }
-
-    document.addEventListener("input", (e) => {
-      if (e.target && e.target.id === "in_due_month") {
-        dueMonthManuallyEdited = true;
-      }
-    });
 
     function getActivePartyId() {
       const raw = (document.getElementById("in_party_id").value || "").trim();
@@ -799,8 +875,9 @@
         document.getElementById("in_party_name").value = data.party_name || "";
         document.getElementById("in_party_address").value = data.party_address || "";
         document.getElementById("in_entry_date").value = data.entry_date || "";
-        document.getElementById("in_prev_due").value = data.prev_due ?? "";
-        document.getElementById("in_due_month").value = data.due_month || "";
+        document.getElementById("in_account_no").value = data.account_no || "";
+        document.getElementById("in_ifsc_code").value = data.ifsc_code || "";
+        document.getElementById("in_bank_name").value = data.bank_name || "";
 
         const mobWrap = document.getElementById("mobileInputsContainer");
         mobWrap.innerHTML = "";
@@ -810,7 +887,14 @@
         const rowsWrap = document.getElementById("partyRowsContainer");
         rowsWrap.innerHTML = "";
         const rows = Array.isArray(data.rows) && data.rows.length ? data.rows : [{}];
-        rows.forEach(r => rowsWrap.insertAdjacentHTML("beforeend", createPartyRowHTML(r)));
+        rows.forEach((r, idx) => {
+          const rowCopy = { ...r };
+          if (idx === 0) {
+            if (!rowCopy.prev_due && data.prev_due) rowCopy.prev_due = data.prev_due;
+            if (!rowCopy.due_month && data.due_month) rowCopy.due_month = data.due_month;
+          }
+          rowsWrap.insertAdjacentHTML("beforeend", createPartyRowHTML(rowCopy));
+        });
         renderPartySheet();
       } catch (e) {}
     }
@@ -890,6 +974,8 @@
             <div><label>Account Transfer (Opt)</label><input type="number" step="0.01" class="r-atrans" value="${escAttr(r.account_transfer || "")}" placeholder="0" oninput="scheduleRender()" /></div>
             <div><label>Total (Opt)</label><input type="number" step="0.01" class="r-tot" value="${escAttr(r.total_amt || "")}" placeholder="Auto" oninput="scheduleRender()" /></div>
             <div><label>Balance (Opt)</label><input type="number" step="0.01" class="r-bal" value="${escAttr(r.balance_amt || "")}" placeholder="Auto" oninput="scheduleRender()" /></div>
+            <div><label>Prev. Due (₹)</label><input type="number" step="0.01" class="r-prev-due" value="${escAttr(r.prev_due || "")}" placeholder="0.00" oninput="scheduleRender()" /></div>
+            <div><label>Due Month</label><input type="text" class="r-due-month" value="${escAttr(r.due_month || "")}" placeholder="e.g. Nov 2026" oninput="scheduleRender()" /></div>
           </div>
         </div>
       `;
@@ -931,13 +1017,15 @@
         ? ("Phone No.: " + mobiles.join("   |   "))
         : "Phone No.: -";
 
-      const prevDueVal = numVal(document.getElementById("in_prev_due"));
-      const dueMonthVal = txtVal(document.getElementById("in_due_month"), "");
+      document.getElementById("out_account_no").textContent = txtVal(document.getElementById("in_account_no"), "-");
+      document.getElementById("out_ifsc_code").textContent = txtVal(document.getElementById("in_ifsc_code"), "-").toUpperCase();
+      document.getElementById("out_bank_name").textContent = txtVal(document.getElementById("in_bank_name"), "-");
 
       const tbody = document.getElementById("partyTableBody");
       const fragment = document.createDocumentFragment();
 
-      let sumCQty = 0, sumRQty = 0, sumFreight = 0, sumDAdv = 0, sumATrans = 0, sumTot = 0, sumBal = 0;
+      let sumCQty = 0, sumRQty = 0, sumFreight = 0, sumDAdv = 0, sumATrans = 0, sumTot = 0, sumBal = 0, sumPrevDue = 0;
+      const dueMonthsList = [];
 
       document.querySelectorAll("#partyRowsContainer .entry-row-card").forEach((card, idx) => {
         const sr = txtVal(card.querySelector(".r-sr"), String(idx + 1));
@@ -962,6 +1050,12 @@
         const balEl = card.querySelector(".r-bal");
         const bal = balEl && balEl.value.trim() !== "" ? numVal(balEl) : (famt - tot);
 
+        const rowPrevDue = numVal(card.querySelector(".r-prev-due"));
+        const rowDueMonth = txtVal(card.querySelector(".r-due-month"), "");
+        if (rowDueMonth && !dueMonthsList.includes(rowDueMonth)) {
+          dueMonthsList.push(rowDueMonth);
+        }
+
         sumCQty += cqty;
         sumRQty += rqty;
         sumFreight += famt;
@@ -969,6 +1063,7 @@
         sumATrans += aTrans;
         sumTot += tot;
         sumBal += bal;
+        sumPrevDue += rowPrevDue;
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
@@ -985,11 +1080,13 @@
           <td>${aTrans ? fmt2(aTrans) : ""}</td>
           <td>${tot ? fmt2(tot) : ""}</td>
           <td><strong>${fmt2(bal)}</strong></td>
-          <td>${idx === 0 && prevDueVal ? fmt2(prevDueVal) : ""}</td>
-          <td>${idx === 0 ? escHtml(dueMonthVal) : ""}</td>
+          <td>${rowPrevDue ? fmt2(rowPrevDue) : ""}</td>
+          <td>${escHtml(rowDueMonth)}</td>
         `;
         fragment.appendChild(tr);
       });
+
+      const dueMonthSummary = dueMonthsList.join(", ") || "-";
 
       const grandTr = document.createElement("tr");
       grandTr.className = "grand-total-row";
@@ -1003,20 +1100,20 @@
         <td>${fmt2(sumATrans)}</td>
         <td>${fmt2(sumTot)}</td>
         <td>${fmt2(sumBal)}</td>
-        <td>${fmt2(prevDueVal)}</td>
-        <td>${escHtml(dueMonthVal || "-")}</td>
+        <td>${fmt2(sumPrevDue)}</td>
+        <td>${escHtml(dueMonthSummary)}</td>
       `;
       fragment.appendChild(grandTr);
 
-      const cumulativeBalance = sumBal + prevDueVal;
+      const cumulativeBalance = sumBal + sumPrevDue;
       const carryTr = document.createElement("tr");
       carryTr.className = "carry-summary-row";
       carryTr.innerHTML = `
-        <td colspan="11" style="text-align:right; padding-right:8px;">Cumulative Total (Including Prev. Due):</td>
+        <td colspan="11" style="text-align:right; padding-right:8px;">Cumulative Total (Balance + Prev. Due):</td>
         <td>${fmt2(sumTot)}</td>
         <td>${fmt2(cumulativeBalance)}</td>
-        <td>${fmt2(prevDueVal)}</td>
-        <td>${escHtml(dueMonthVal || "-")}</td>
+        <td>${fmt2(sumPrevDue)}</td>
+        <td>${escHtml(dueMonthSummary)}</td>
       `;
       fragment.appendChild(carryTr);
 
@@ -1026,14 +1123,25 @@
         freight: sumFreight,
         total_deduct: sumTot,
         rows_balance: sumBal,
-        prev_due: prevDueVal,
+        prev_due: sumPrevDue,
+        due_month: dueMonthsList.join(", "),
         balance: cumulativeBalance,
       };
     }
 
     function collectPartyPayload() {
       const rows = [];
+      let totalPrevDue = 0;
+      const dueMonths = [];
+
       document.querySelectorAll("#partyRowsContainer .entry-row-card").forEach(card => {
+        const pDueRaw = card.querySelector(".r-prev-due").value;
+        const dMonthVal = card.querySelector(".r-due-month").value.trim();
+        totalPrevDue += parseFloat(pDueRaw || "0") || 0;
+        if (dMonthVal && !dueMonths.includes(dMonthVal)) {
+          dueMonths.push(dMonthVal);
+        }
+
         rows.push({
           sr_no: card.querySelector(".r-sr").value,
           challan_no: card.querySelector(".r-cno").value,
@@ -1048,6 +1156,8 @@
           account_transfer: card.querySelector(".r-atrans").value,
           total_amt: card.querySelector(".r-tot").value,
           balance_amt: card.querySelector(".r-bal").value,
+          prev_due: pDueRaw,
+          due_month: dMonthVal,
         });
       });
 
@@ -1058,8 +1168,11 @@
         party_name: document.getElementById("in_party_name").value,
         party_address: document.getElementById("in_party_address").value,
         entry_date: document.getElementById("in_entry_date").value,
-        prev_due: document.getElementById("in_prev_due").value,
-        due_month: document.getElementById("in_due_month").value,
+        account_no: document.getElementById("in_account_no").value,
+        ifsc_code: document.getElementById("in_ifsc_code").value.toUpperCase(),
+        bank_name: document.getElementById("in_bank_name").value,
+        prev_due: totalPrevDue ? totalPrevDue.toFixed(2) : "",
+        due_month: dueMonths.join(", "),
         mobiles: getMobileValues(),
         rows: rows,
       };
@@ -1090,12 +1203,19 @@
       if (viewBtn) {
         try { pdata = JSON.parse(viewBtn.getAttribute("data-payload") || "{}"); } catch (e) { pdata = {}; }
       }
-      const prevDueVal = parseFloat(pdata.prev_due || "0") || 0;
-      const dueMonthVal = String(pdata.due_month || "").trim() || "-";
+      let prevDueVal = parseFloat(pdata.prev_due || "0") || 0;
+      let dueMonthVal = String(pdata.due_month || "").trim();
+      if (!prevDueVal && Array.isArray(pdata.rows)) {
+        prevDueVal = pdata.rows.reduce((acc, r) => acc + (parseFloat(r.prev_due || "0") || 0), 0);
+      }
+      if (!dueMonthVal && Array.isArray(pdata.rows)) {
+        const months = pdata.rows.map(r => String(r.due_month || "").trim()).filter(Boolean);
+        dueMonthVal = Array.from(new Set(months)).join(", ");
+      }
       const cPrev = tr.querySelector(".col-prev-due");
       const cMonth = tr.querySelector(".col-due-month");
       if (cPrev) cPrev.textContent = "₹" + fmt2(prevDueVal);
-      if (cMonth) cMonth.textContent = dueMonthVal;
+      if (cMonth) cMonth.textContent = dueMonthVal || "-";
     }
 
     function bindHistoryRowButtons(tr) {
@@ -1225,12 +1345,6 @@
 
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
-        if (data.prev_due !== undefined) {
-          document.getElementById("in_prev_due").value = Number(data.prev_due).toFixed(2);
-        }
-        if (data.due_month !== undefined) {
-          document.getElementById("in_due_month").value = data.due_month || "";
-        }
         document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
 
@@ -1242,7 +1356,7 @@
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
           vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
           prev_due: data.prev_due ?? latestPartyTotals.prev_due,
-          due_month: data.due_month || "-",
+          due_month: data.due_month || latestPartyTotals.due_month || "-",
           total_freight: data.total_freight || latestPartyTotals.freight,
           total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
           total_balance: data.total_balance || latestPartyTotals.balance,
@@ -1251,7 +1365,7 @@
             ...payload,
             party_id: Number(savedId),
             prev_due: data.prev_due ?? latestPartyTotals.prev_due,
-            due_month: data.due_month || "",
+            due_month: data.due_month || latestPartyTotals.due_month || "",
           }),
         };
 
@@ -1277,7 +1391,7 @@
       document.getElementById("savePartyModalSummary").innerHTML = `
         <strong>Action:</strong> ${modeText}<br>
         <strong>Party Name:</strong> ${escAttr(pName)} &nbsp;|&nbsp; <strong>Date:</strong> ${escAttr(pDate)}<br>
-        <strong>Prev. Due:</strong> ₹${fmt2(latestPartyTotals.prev_due)} (${escHtml(txtVal(document.getElementById("in_due_month"), "-"))})<br>
+        <strong>Prev. Due:</strong> ₹${fmt2(latestPartyTotals.prev_due)} (${escHtml(latestPartyTotals.due_month || "-")})<br>
         <strong>Total Freight:</strong> ₹${fmt2(latestPartyTotals.freight)}<br>
         <strong>Cumulative Balance:</strong> ₹${fmt2(latestPartyTotals.balance)}<br><br>
         <strong>Save &amp; Print</strong> दबाते ही यह डेटाबेस में सेव हो जाएगा और प्रिंट/PDF बॉक्स खुल जाएगा।
@@ -1309,12 +1423,6 @@
         }
         const savedId = String(data.party_id);
         document.getElementById("in_party_id").value = savedId;
-        if (data.prev_due !== undefined) {
-          document.getElementById("in_prev_due").value = Number(data.prev_due).toFixed(2);
-        }
-        if (data.due_month !== undefined) {
-          document.getElementById("in_due_month").value = data.due_month || "";
-        }
         document.getElementById("editingBadge").textContent = "Mode: Saved & Updated #" + savedId;
         updatePartySaveLabels(savedId);
 
@@ -1326,7 +1434,7 @@
           mobile_numbers_text: (payload.mobiles || []).join("  ") || "-",
           vehicles_summary: (payload.rows || []).map(r => (r.vehicle_no || "").trim()).filter(Boolean).join(", ") || "-",
           prev_due: data.prev_due ?? latestPartyTotals.prev_due,
-          due_month: data.due_month || "-",
+          due_month: data.due_month || latestPartyTotals.due_month || "-",
           total_freight: data.total_freight || latestPartyTotals.freight,
           total_deduct: data.total_deduct || latestPartyTotals.total_deduct,
           total_balance: data.total_balance || latestPartyTotals.balance,
@@ -1335,7 +1443,7 @@
             ...payload,
             party_id: Number(savedId),
             prev_due: data.prev_due ?? latestPartyTotals.prev_due,
-            due_month: data.due_month || "",
+            due_month: data.due_month || latestPartyTotals.due_month || "",
           }),
         };
 
@@ -1369,9 +1477,9 @@
       document.getElementById("in_party_name").value = data.party_name || "";
       document.getElementById("in_party_address").value = data.party_address || "";
       document.getElementById("in_entry_date").value = data.entry_date || "{{ today_str }}";
-      document.getElementById("in_prev_due").value = data.prev_due ?? "";
-      document.getElementById("in_due_month").value = data.due_month || "";
-      dueMonthManuallyEdited = Boolean(data.due_month);
+      document.getElementById("in_account_no").value = data.account_no || "";
+      document.getElementById("in_ifsc_code").value = data.ifsc_code || "";
+      document.getElementById("in_bank_name").value = data.bank_name || "";
 
       const mobWrap = document.getElementById("mobileInputsContainer");
       mobWrap.innerHTML = "";
@@ -1381,7 +1489,14 @@
       const rowsWrap = document.getElementById("partyRowsContainer");
       rowsWrap.innerHTML = "";
       const rows = Array.isArray(data.rows) && data.rows.length ? data.rows : [{}];
-      rows.forEach(r => rowsWrap.insertAdjacentHTML("beforeend", createPartyRowHTML(r)));
+      rows.forEach((r, idx) => {
+        const rowCopy = { ...r };
+        if (idx === 0) {
+          if (!rowCopy.prev_due && data.prev_due) rowCopy.prev_due = data.prev_due;
+          if (!rowCopy.due_month && data.due_month) rowCopy.due_month = data.due_month;
+        }
+        rowsWrap.insertAdjacentHTML("beforeend", createPartyRowHTML(rowCopy));
+      });
 
       renderPartySheet();
       resetStepHistory();
@@ -1401,15 +1516,15 @@
 
     function startNewPartyForm() {
       recordBeforeChange(false);
-      dueMonthManuallyEdited = false;
       document.getElementById("in_party_id").value = "";
       document.getElementById("editingBadge").textContent = "Mode: New Party";
       updatePartySaveLabels("");
       document.getElementById("in_party_name").value = "";
       document.getElementById("in_party_address").value = "";
       document.getElementById("in_entry_date").value = "{{ today_str }}";
-      document.getElementById("in_prev_due").value = "";
-      document.getElementById("in_due_month").value = "";
+      document.getElementById("in_account_no").value = "";
+      document.getElementById("in_ifsc_code").value = "";
+      document.getElementById("in_bank_name").value = "";
 
       const mobWrap = document.getElementById("mobileInputsContainer");
       mobWrap.innerHTML = "";
