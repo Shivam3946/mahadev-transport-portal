@@ -393,6 +393,20 @@ def _safe_csv_date(val):
     return s[:10] if len(s) >= 10 else s
 
 
+def _format_due_month_label(entry_date_str):
+    if not entry_date_str:
+        return ""
+    s = str(entry_date_str).strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        try:
+            dt = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            return dt.strftime("%B %Y")
+        except ValueError:
+            return f"{m.group(2)}-{m.group(1)}"
+    return s
+
+
 def _compute_voucher_totals(routes_list):
     total_deduct = 0.0
     total_net = 0.0
@@ -440,7 +454,7 @@ def _compute_voucher_totals(routes_list):
     )
 
 
-def _compute_party_totals(rows_list):
+def _compute_party_totals(rows_list, prev_due=0.0):
     sum_cqty = 0.0
     sum_rqty = 0.0
     sum_freight = 0.0
@@ -478,6 +492,9 @@ def _compute_party_totals(rows_list):
         sum_total_deduct += t_amt
         sum_balance += b_amt
 
+    prev_due_val = round(to_float(prev_due), 2)
+    cumulative_balance = round(sum_balance + prev_due_val, 2)
+
     return {
         "cqty": round(sum_cqty, 3),
         "rqty": round(sum_rqty, 3),
@@ -485,9 +502,35 @@ def _compute_party_totals(rows_list):
         "driver_adv": round(sum_driver_adv, 2),
         "account_transfer": round(sum_acc_trans, 2),
         "total_deduct": round(sum_total_deduct, 2),
-        "balance": round(sum_balance, 2),
+        "rows_balance": round(sum_balance, 2),
+        "prev_due": prev_due_val,
+        "balance": cumulative_balance,
         "vehicles_summary": ", ".join(dict.fromkeys(vehicles)),
     }
+
+
+def _build_party_due_lookup(exclude_id=None):
+    due_map = {}
+    all_parties = PartyDetail.query.order_by(PartyDetail.id.asc()).all()
+    for p in all_parties:
+        if exclude_id is not None and p.id == exclude_id:
+            continue
+        key = (p.party_name or "").strip().lower()
+        if not key:
+            continue
+        bal = to_float(p.total_balance)
+        due_month = _format_due_month_label(p.entry_date)
+        try:
+            pdata = json.loads(p.payload_json or "{}")
+            if (pdata.get("due_month") or "").strip():
+                due_month = (pdata.get("due_month") or "").strip()
+        except Exception:
+            pass
+        if bal > 0:
+            due_map[key] = {"prev_due": round(bal, 2), "due_month": due_month}
+        else:
+            due_map[key] = {"prev_due": 0.0, "due_month": ""}
+    return due_map
 
 
 def next_serial_number() -> int:
@@ -1245,6 +1288,7 @@ def party_details_form():
     period_total_freight = round(sum((p.total_freight or 0.0) for p in records), 2)
     period_total_deduct = round(sum((p.total_deduct or 0.0) for p in records), 2)
     period_total_balance = round(sum((p.total_balance or 0.0) for p in records), 2)
+    party_due_map = _build_party_due_lookup()
 
     resp = make_response(
         render_template(
@@ -1258,6 +1302,7 @@ def party_details_form():
             period_total_freight=period_total_freight,
             period_total_deduct=period_total_deduct,
             period_total_balance=period_total_balance,
+            party_due_map=party_due_map,
         )
     )
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1273,9 +1318,17 @@ def save_party_detail():
         raw_pid = data.get("party_id")
         party_id = int(raw_pid) if str(raw_pid or "").strip().isdigit() else None
 
+        party_name = (data.get("party_name") or "").strip()
+        due_lookup = _build_party_due_lookup(exclude_id=party_id)
+        matched_due = due_lookup.get(party_name.lower(), {"prev_due": 0.0, "due_month": ""})
+
+        raw_prev_due = str(data.get("prev_due") if data.get("prev_due") is not None else "").strip()
+        prev_due_val = to_float(raw_prev_due) if raw_prev_due != "" else matched_due["prev_due"]
+        due_month_val = (data.get("due_month") or "").strip() or (matched_due["due_month"] if prev_due_val > 0 else "")
+
         mobiles = [str(m or "").strip() for m in (data.get("mobiles") or []) if str(m or "").strip()]
         rows_list = data.get("rows") or []
-        totals = _compute_party_totals(rows_list)
+        totals = _compute_party_totals(rows_list, prev_due=prev_due_val)
 
         if party_id is not None:
             p = db.session.get(PartyDetail, party_id)
@@ -1285,10 +1338,13 @@ def save_party_detail():
             p = PartyDetail()
             db.session.add(p)
 
+        data["party_name"] = party_name
+        data["prev_due"] = totals["prev_due"]
+        data["due_month"] = due_month_val
         data["mobiles"] = mobiles
         data["totals"] = totals
 
-        p.party_name = (data.get("party_name") or "").strip()
+        p.party_name = party_name
         p.party_address = (data.get("party_address") or "").strip()
         p.mobile_numbers_text = "  ".join(mobiles)
         p.entry_date = (data.get("entry_date") or "").strip()
@@ -1306,6 +1362,8 @@ def save_party_detail():
             "total_freight": totals["freight"],
             "total_deduct": totals["total_deduct"],
             "total_balance": totals["balance"],
+            "prev_due": totals["prev_due"],
+            "due_month": due_month_val,
             "record": {
                 "id": p.id,
                 "entry_date": fmt_date_dmy(p.entry_date) if p.entry_date else "-",
@@ -1313,6 +1371,8 @@ def save_party_detail():
                 "party_address": p.party_address or "-",
                 "mobile_numbers_text": p.mobile_numbers_text or "-",
                 "vehicles_summary": p.vehicles_summary or "-",
+                "prev_due": totals["prev_due"],
+                "due_month": due_month_val or "-",
                 "total_freight": p.total_freight or 0.0,
                 "total_deduct": p.total_deduct or 0.0,
                 "total_balance": p.total_balance or 0.0,
