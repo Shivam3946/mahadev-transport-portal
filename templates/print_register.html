@@ -51,7 +51,7 @@
         </div>
         <div style="text-align: right; font-size: 0.88rem;">
           <div><strong>Director / संचालक:</strong> Prakash Rai (प्रकाश राय)</div>
-          <div><strong>Date / दिनांक:</strong> {{ register_date }}</div>
+          <div><strong>Date / दिनांक:</strong> {{ register_date|dmy }}</div>
         </div>
       </div>
 
@@ -83,7 +83,7 @@
           <tr>
             <td>{{ e.sr_no }}</td>
             <td>{{ e.challan_no or '-' }}</td>
-            <td>{{ e.dispatch_date or '-' }}</td>
+            <td>{{ e.dispatch_date|dmy }}</td>
             <td><strong>{{ e.vehicle_no or '-' }}</strong></td>
             <td>{{ e.driver_name or '-' }}</td>
             <td>{{ e.driver_mobile or '-' }}</td>
