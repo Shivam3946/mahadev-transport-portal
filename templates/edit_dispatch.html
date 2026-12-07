@@ -9,7 +9,10 @@
   <form method="POST">
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;">
       <div><label>Challan No. (Optional)</label><input type="text" name="challan_no" value="{{ entry.challan_no or '' }}" /></div>
-      <div><label>Dispatch Date (Optional)</label><input type="date" name="dispatch_date" value="{{ entry.dispatch_date or '' }}" /></div>
+      <div>
+        <label>Dispatch Date (Optional) — {{ entry.dispatch_date|dmy }}</label>
+        <input type="date" name="dispatch_date" value="{{ entry.dispatch_date or '' }}" />
+      </div>
       <div><label>Vehicle No. (Optional)</label><input type="text" name="vehicle_no" value="{{ entry.vehicle_no or '' }}" /></div>
       <div><label>Driver Name (Optional)</label><input type="text" name="driver_name" value="{{ entry.driver_name or '' }}" /></div>
       <div><label>Driver Mobile (Optional)</label><input type="text" name="driver_mobile" value="{{ entry.driver_mobile or '' }}" /></div>
@@ -36,6 +39,7 @@
           <option value="Settled" {% if st == 'Settled' %}selected{% endif %}>Settled (चुक्ता)</option>
         </select>
       </div>
+      <div><label>GPS / जीपीएस (Optional)</label><input type="text" name="gps" value="{{ entry.gps or '' }}" placeholder="Optional" /></div>
       <div><label>Remarks (Optional)</label><input type="text" name="remarks" value="{{ entry.remarks or '' }}" /></div>
     </div>
     <div style="margin-top: 14px;">
