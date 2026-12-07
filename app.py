@@ -308,6 +308,16 @@ def sync_party_detail_columns():
         db.session.commit()
 
 
+def sync_gps_starter_column():
+    if not inspect(db.engine).has_table("custom_columns"):
+        return
+    existing = CustomColumn.query.filter(func.lower(CustomColumn.name_en) == "gps").first()
+    if not existing:
+        max_order = db.session.query(func.max(CustomColumn.sort_order)).scalar() or 0
+        db.session.add(CustomColumn(name_en="GPS", name_hi="", col_type="text", sort_order=max_order + 1))
+        db.session.commit()
+
+
 def bootstrap_database():
     db.create_all()
     sync_dispatch_columns()
@@ -331,9 +341,12 @@ def bootstrap_database():
             CustomColumn(name_en="Vehicle No.", name_hi="", col_type="text", sort_order=2),
             CustomColumn(name_en="Toll / Loading Expense", name_hi="", col_type="number", sort_order=3),
             CustomColumn(name_en="Payment Status", name_hi="", col_type="text", sort_order=4),
+            CustomColumn(name_en="GPS", name_hi="", col_type="text", sort_order=5),
         ]
         db.session.add_all(starter_cols)
         db.session.commit()
+    else:
+        sync_gps_starter_column()
 
 
 with app.app_context():
