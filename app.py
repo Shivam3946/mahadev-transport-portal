@@ -10,6 +10,7 @@ from flask import (
     Response,
     flash,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -1140,18 +1141,23 @@ def party_details_form():
     period_total_deduct = round(sum((p.total_deduct or 0.0) for p in records), 2)
     period_total_balance = round(sum((p.total_balance or 0.0) for p in records), 2)
 
-    return render_template(
-        "party_details_form.html",
-        today_str=today_str,
-        party_records=records,
-        q=request.args.get("q") or "",
-        date_from=date_from,
-        date_to=date_to,
-        view_tab=view_tab,
-        period_total_freight=period_total_freight,
-        period_total_deduct=period_total_deduct,
-        period_total_balance=period_total_balance,
+    resp = make_response(
+        render_template(
+            "party_details_form.html",
+            today_str=today_str,
+            party_records=records,
+            q=request.args.get("q") or "",
+            date_from=date_from,
+            date_to=date_to,
+            view_tab=view_tab,
+            period_total_freight=period_total_freight,
+            period_total_deduct=period_total_deduct,
+            period_total_balance=period_total_balance,
+        )
     )
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
 
 @app.route("/party-details/save", methods=["POST"])
@@ -1185,7 +1191,8 @@ def save_party_detail():
         p.total_deduct = totals["total_deduct"]
         p.total_balance = totals["balance"]
         p.vehicles_summary = totals["vehicles_summary"]
-        p.payload_json = json.dumps(data, ensure_ascii=False)
+        serialized_payload = json.dumps(data, ensure_ascii=False)
+        p.payload_json = serialized_payload
 
         db.session.commit()
         return jsonify({
@@ -1194,6 +1201,19 @@ def save_party_detail():
             "total_freight": totals["freight"],
             "total_deduct": totals["total_deduct"],
             "total_balance": totals["balance"],
+            "record": {
+                "id": p.id,
+                "entry_date": p.entry_date or "-",
+                "party_name": p.party_name or "-",
+                "party_address": p.party_address or "-",
+                "mobile_numbers_text": p.mobile_numbers_text or "-",
+                "vehicles_summary": p.vehicles_summary or "-",
+                "total_freight": p.total_freight or 0.0,
+                "total_deduct": p.total_deduct or 0.0,
+                "total_balance": p.total_balance or 0.0,
+                "is_archived": bool(p.is_archived),
+                "payload_json": serialized_payload,
+            },
         })
     except Exception as exc:
         db.session.rollback()
