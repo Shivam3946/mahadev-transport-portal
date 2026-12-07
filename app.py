@@ -104,6 +104,7 @@ class DispatchEntry(db.Model):
     balance = db.Column(db.Float, default=0.0)
     received_amount = db.Column(db.Float, default=0.0)
     payment_status = db.Column(db.String(30), default="Pending")
+    gps = db.Column(db.String(120), default="")
     remarks = db.Column(db.String(255), default="")
     is_archived = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -167,6 +168,7 @@ class DispatchEntry(db.Model):
             "balance": self.balance,
             "received_amount": self.received_amount,
             "payment_status": self.payment_status,
+            "gps": self.gps,
             "remarks": self.remarks,
         }
 
@@ -255,6 +257,8 @@ def sync_dispatch_columns():
         alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN received_amount FLOAT DEFAULT 0.0")
     if "payment_status" not in existing_cols:
         alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN payment_status VARCHAR(30) DEFAULT 'Pending'")
+    if "gps" not in existing_cols:
+        alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN gps VARCHAR(120) DEFAULT ''")
 
     for stmt in alter_statements:
         db.session.execute(text(stmt))
@@ -508,6 +512,7 @@ def _build_full_backup_sections():
             f"{to_float(e.balance):.2f}",
             f"{to_float(e.received_amount):.2f}",
             e.payment_status or "Pending",
+            e.gps or "",
             "Archived" if e.is_archived else "Active",
         ]
         for e in dispatches
@@ -517,7 +522,7 @@ def _build_full_backup_sections():
         "headers": [
             "Sr", "Date", "Challan", "Vehicle", "Party", "Route",
             "Material", "Qty", "Rate", "Freight", "Deduct", "Balance",
-            "Received", "Status", "State"
+            "Received", "Status", "GPS", "State"
         ],
         "rows": dispatch_rows,
     })
@@ -677,7 +682,7 @@ def _render_pdf_bytes(sections):
             hl = str(h).strip().lower()
             if hl in {"id", "sr"}:
                 weights[idx] = 0.55
-            elif hl in {"date", "challan", "voucher no", "status", "state", "qty", "rate"}:
+            elif hl in {"date", "challan", "voucher no", "status", "state", "qty", "rate", "gps"}:
                 weights[idx] = 0.85
             elif hl in {"freight", "deduct", "balance", "received", "total deduct", "net payable", "total"}:
                 weights[idx] = 0.95
@@ -921,6 +926,7 @@ def add_dispatch():
             ac_transfer=to_float(request.form.get("ac_transfer")),
             received_amount=to_float(request.form.get("received_amount")),
             payment_status=status_val,
+            gps=request.form.get("gps", "").strip(),
             remarks=request.form.get("remarks", "").strip(),
         )
         entry.recalculate()
@@ -965,6 +971,7 @@ def edit_dispatch(entry_id):
             entry.ac_transfer = to_float(request.form.get("ac_transfer"))
             entry.received_amount = to_float(request.form.get("received_amount"))
             entry.payment_status = status_val
+            entry.gps = request.form.get("gps", "").strip()
             entry.remarks = request.form.get("remarks", "").strip()
             entry.recalculate()
             db.session.commit()
