@@ -125,6 +125,19 @@ class DispatchEntry(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    @staticmethod
+    def _parse_gps_amount(gps_val):
+        if gps_val is None:
+            return 0.0
+        s = str(gps_val).strip()
+        if not s:
+            return 0.0
+        cleaned = re.sub(r"[^\d.\-+]", "", s)
+        try:
+            return float(cleaned) if cleaned not in {"", ".", "-", "+"} else 0.0
+        except ValueError:
+            return 0.0
+
     def recalculate(self):
         self.qty = float(self.qty or 0.0)
         self.rate = float(self.rate or 0.0)
@@ -134,6 +147,7 @@ class DispatchEntry(db.Model):
         self.bilty_charge = float(self.bilty_charge or 0.0)
         self.ac_transfer = float(self.ac_transfer or 0.0)
         self.received_amount = float(self.received_amount or 0.0)
+        gps_amt = self._parse_gps_amount(self.gps)
 
         self.freight_amount = round(self.qty * self.rate, 2)
         self.total_deduction = round(
@@ -141,7 +155,8 @@ class DispatchEntry(db.Model):
             + self.diesel
             + self.party_advance
             + self.bilty_charge
-            + self.ac_transfer,
+            + self.ac_transfer
+            + gps_amt,
             2,
         )
         self.balance = round(self.freight_amount - self.total_deduction, 2)
