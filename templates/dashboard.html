@@ -325,8 +325,8 @@
         </select>
       </div>
       <div>
-        <label>GPS / जीपीएस (Optional)</label>
-        <input type="text" name="gps" placeholder="Optional e.g. GPS ID / Status" />
+        <label>GPS / जीपीएस राशि (₹ - Optional)</label>
+        <input type="text" id="gps" name="gps" placeholder="0" oninput="autoCalc()" />
       </div>
       <div>
         <label>Remarks / टिप्पणी (Optional)</label>
@@ -577,6 +577,13 @@
 </div>
 
 <script>
+  function parseGpsAmount(raw) {
+    const cleaned = String(raw ?? "").replace(/[^\d.\-+]/g, "").trim();
+    if (!cleaned || cleaned === "." || cleaned === "-" || cleaned === "+") return 0;
+    const val = parseFloat(cleaned);
+    return Number.isFinite(val) ? val : 0;
+  }
+
   function autoCalc() {
     const qty = parseFloat(document.getElementById("qty").value) || 0;
     const rate = parseFloat(document.getElementById("rate").value) || 0;
@@ -585,9 +592,11 @@
     const pAdv = parseFloat(document.getElementById("party_advance").value) || 0;
     const bilty = parseFloat(document.getElementById("bilty_charge").value) || 0;
     const ac = parseFloat(document.getElementById("ac_transfer").value) || 0;
+    const gpsEl = document.getElementById("gps");
+    const gpsAmt = gpsEl ? parseGpsAmount(gpsEl.value) : 0;
 
     const freight = qty * rate;
-    const deduction = dAdv + diesel + pAdv + bilty + ac;
+    const deduction = dAdv + diesel + pAdv + bilty + ac + gpsAmt;
     const balance = freight - deduction;
 
     document.getElementById("calcFreight").textContent = "₹" + freight.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
