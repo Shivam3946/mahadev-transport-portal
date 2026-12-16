@@ -80,11 +80,13 @@
         <div class="row"><span>Weight / Receive Wt.:</span><strong>{{ entry.qty or 0 }} MT {% if entry.receive_weight %}/ {{ entry.receive_weight }}{% endif %}</strong></div>
         <div class="row"><span>Rate (दर):</span><strong>₹{{ "{:,.2f}".format(entry.rate or 0) }}</strong></div>
         <div class="row"><span>Total Lorry Freight (कुल भाड़ा):</span><strong>₹{{ "{:,.2f}".format(entry.freight_amount or 0) }}</strong></div>
+        <div class="row"><span>Driver Advance (ड्राइवर एडवांस):</span><strong>₹{{ "{:,.2f}".format(entry.driver_advance or 0) }}</strong></div>
+        <div class="row"><span>Party Advance / Cash (पार्टी एडवांस):</span><strong>₹{{ "{:,.2f}".format(entry.party_advance or 0) }}</strong></div>
         <div class="row"><span>Diesel (डीज़ल):</span><strong>₹{{ "{:,.2f}".format(entry.diesel or 0) }}</strong></div>
-        <div class="row"><span>Driver + Party Cash/Adv.:</span><strong>₹{{ "{:,.2f}".format((entry.driver_advance or 0) + (entry.party_advance or 0)) }}</strong></div>
         <div class="row"><span>Bilty Charge (बिल्टी शुल्क):</span><strong>₹{{ "{:,.2f}".format(entry.bilty_charge or 0) }}</strong></div>
         <div class="row"><span>A/c Transfer (खाता ट्रांसफर):</span><strong>₹{{ "{:,.2f}".format(entry.ac_transfer or 0) }}</strong></div>
         <div class="row"><span>GPS Charge (जीपीएस राशि):</span><strong>₹{{ "{:,.2f}".format((entry.gps or 0)|float) }}</strong></div>
+        <div class="row"><span>Total Deductions (कुल कटौती):</span><strong>₹{{ "{:,.2f}".format(entry.total_deduction or 0) }}</strong></div>
         <div class="row"><span>Party Received / Status:</span><strong>₹{{ "{:,.2f}".format(entry.received_amount or 0) }} ({{ entry.payment_status or 'Pending' }})</strong></div>
         <div class="row" style="grid-column: span 2;"><span>Remarks / टिप्पणी:</span><strong>{{ entry.remarks or "-" }}</strong></div>
       </div>
