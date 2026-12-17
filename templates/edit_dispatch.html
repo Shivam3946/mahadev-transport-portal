@@ -29,6 +29,7 @@
       <div><label>Party Advance (₹ - Optional)</label><input type="number" step="0.01" id="edit_party_advance" name="party_advance" value="{{ entry.party_advance or 0 }}" oninput="editAutoCalc()" /></div>
       <div><label>Bilty Charge (₹ - Optional)</label><input type="number" step="0.01" id="edit_bilty_charge" name="bilty_charge" value="{{ entry.bilty_charge or 0 }}" oninput="editAutoCalc()" /></div>
       <div><label>A/c Transfer (₹ - Optional)</label><input type="number" step="0.01" id="edit_ac_transfer" name="ac_transfer" value="{{ entry.ac_transfer or 0 }}" oninput="editAutoCalc()" /></div>
+      <div><label>Tarpaulin Advance (₹ - Optional)</label><input type="number" step="0.01" id="edit_tarpaulin_advance" name="tarpaulin_advance" value="{{ entry.tarpaulin_advance or 0 }}" oninput="editAutoCalc()" /></div>
       <div><label>Received Amount (₹ - Optional)</label><input type="number" step="0.01" name="received_amount" value="{{ entry.received_amount or 0 }}" /></div>
       <div>
         <label>Payment Status</label>
@@ -45,7 +46,7 @@
 
     <div style="margin-top: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
       <div>Auto Freight: <strong id="editCalcFreight">₹0.00</strong></div>
-      <div>Auto Deductions (incl. GPS): <strong id="editCalcDeduction">₹0.00</strong></div>
+      <div>Auto Deductions (incl. GPS &amp; Tarpaulin): <strong id="editCalcDeduction">₹0.00</strong></div>
       <div>Auto Net Balance: <strong id="editCalcBalance" style="color: var(--crimson);">₹0.00</strong></div>
       <button type="submit" class="btn btn-primary">💾 Update &amp; Recalculate</button>
     </div>
@@ -54,9 +55,9 @@
 
 <script>
   function parseEditGpsAmount(raw) {
-    const cleaned = String(raw ?? "").replace(/[^\d.\-+]/g, "").trim();
-    if (!cleaned || cleaned === "." || cleaned === "-" || cleaned === "+") return 0;
-    const val = parseFloat(cleaned);
+    const match = String(raw ?? "").match(/[+-]?\d+(?:,\d{2,3})*(?:\.\d+)?|[+-]?\.\d+/);
+    if (!match) return 0;
+    const val = parseFloat(match[0].replace(/,/g, ""));
     return Number.isFinite(val) ? val : 0;
   }
 
@@ -68,10 +69,12 @@
     const pAdv = parseFloat(document.getElementById("edit_party_advance").value) || 0;
     const bilty = parseFloat(document.getElementById("edit_bilty_charge").value) || 0;
     const ac = parseFloat(document.getElementById("edit_ac_transfer").value) || 0;
+    const tarpaulinEl = document.getElementById("edit_tarpaulin_advance");
+    const tarpaulin = tarpaulinEl ? (parseFloat(tarpaulinEl.value) || 0) : 0;
     const gpsAmt = parseEditGpsAmount(document.getElementById("edit_gps").value);
 
     const freight = qty * rate;
-    const deduction = dAdv + diesel + pAdv + bilty + ac + gpsAmt;
+    const deduction = dAdv + diesel + pAdv + bilty + ac + tarpaulin + gpsAmt;
     const balance = freight - deduction;
 
     document.getElementById("editCalcFreight").textContent = "₹" + freight.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
