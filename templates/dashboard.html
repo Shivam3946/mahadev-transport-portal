@@ -313,6 +313,10 @@
         <input type="number" step="0.01" id="ac_transfer" name="ac_transfer" value="0" oninput="autoCalc()" />
       </div>
       <div>
+        <label>Tarpaulin Advance (₹ - Optional)</label>
+        <input type="number" step="0.01" id="tarpaulin_advance" name="tarpaulin_advance" value="0" oninput="autoCalc()" />
+      </div>
+      <div>
         <label>Received Amount / प्राप्त राशि (₹ - Optional)</label>
         <input type="number" step="0.01" name="received_amount" value="0" />
       </div>
@@ -578,9 +582,9 @@
 
 <script>
   function parseGpsAmount(raw) {
-    const cleaned = String(raw ?? "").replace(/[^\d.\-+]/g, "").trim();
-    if (!cleaned || cleaned === "." || cleaned === "-" || cleaned === "+") return 0;
-    const val = parseFloat(cleaned);
+    const match = String(raw ?? "").match(/[+-]?\d+(?:,\d{2,3})*(?:\.\d+)?|[+-]?\.\d+/);
+    if (!match) return 0;
+    const val = parseFloat(match[0].replace(/,/g, ""));
     return Number.isFinite(val) ? val : 0;
   }
 
@@ -592,11 +596,13 @@
     const pAdv = parseFloat(document.getElementById("party_advance").value) || 0;
     const bilty = parseFloat(document.getElementById("bilty_charge").value) || 0;
     const ac = parseFloat(document.getElementById("ac_transfer").value) || 0;
+    const tarpaulinEl = document.getElementById("tarpaulin_advance");
+    const tarpaulin = tarpaulinEl ? (parseFloat(tarpaulinEl.value) || 0) : 0;
     const gpsEl = document.getElementById("gps");
     const gpsAmt = gpsEl ? parseGpsAmount(gpsEl.value) : 0;
 
     const freight = qty * rate;
-    const deduction = dAdv + diesel + pAdv + bilty + ac + gpsAmt;
+    const deduction = dAdv + diesel + pAdv + bilty + ac + tarpaulin + gpsAmt;
     const balance = freight - deduction;
 
     document.getElementById("calcFreight").textContent = "₹" + freight.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
