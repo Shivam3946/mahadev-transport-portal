@@ -115,6 +115,7 @@ class DispatchEntry(db.Model):
     party_advance = db.Column(db.Float, default=0.0)
     bilty_charge = db.Column(db.Float, default=0.0)
     ac_transfer = db.Column(db.Float, default=0.0)
+    tarpaulin_advance = db.Column(db.Float, default=0.0)
     total_deduction = db.Column(db.Float, default=0.0)
     balance = db.Column(db.Float, default=0.0)
     received_amount = db.Column(db.Float, default=0.0)
@@ -132,9 +133,12 @@ class DispatchEntry(db.Model):
         s = str(gps_val).strip()
         if not s:
             return 0.0
-        cleaned = re.sub(r"[^\d.\-+]", "", s)
+        m = re.search(r"[+-]?\d+(?:,\d{2,3})*(?:\.\d+)?|[+-]?\.\d+", s)
+        if not m:
+            return 0.0
+        cleaned = m.group(0).replace(",", "")
         try:
-            return float(cleaned) if cleaned not in {"", ".", "-", "+"} else 0.0
+            return float(cleaned)
         except ValueError:
             return 0.0
 
@@ -146,6 +150,7 @@ class DispatchEntry(db.Model):
         self.party_advance = float(self.party_advance or 0.0)
         self.bilty_charge = float(self.bilty_charge or 0.0)
         self.ac_transfer = float(self.ac_transfer or 0.0)
+        self.tarpaulin_advance = float(self.tarpaulin_advance or 0.0)
         self.received_amount = float(self.received_amount or 0.0)
         gps_amt = self._parse_gps_amount(self.gps)
 
@@ -156,6 +161,7 @@ class DispatchEntry(db.Model):
             + self.party_advance
             + self.bilty_charge
             + self.ac_transfer
+            + self.tarpaulin_advance
             + gps_amt,
             2,
         )
@@ -194,6 +200,7 @@ class DispatchEntry(db.Model):
             "party_advance": self.party_advance,
             "bilty_charge": self.bilty_charge,
             "ac_transfer": self.ac_transfer,
+            "tarpaulin_advance": self.tarpaulin_advance,
             "total_deduction": self.total_deduction,
             "balance": self.balance,
             "received_amount": self.received_amount,
@@ -289,6 +296,8 @@ def sync_dispatch_columns():
         alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN payment_status VARCHAR(30) DEFAULT 'Pending'")
     if "gps" not in existing_cols:
         alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN gps VARCHAR(120) DEFAULT ''")
+    if "tarpaulin_advance" not in existing_cols:
+        alter_statements.append("ALTER TABLE dispatch_entries ADD COLUMN tarpaulin_advance FLOAT DEFAULT 0.0")
 
     for stmt in alter_statements:
         db.session.execute(text(stmt))
@@ -404,7 +413,7 @@ def _safe_csv_date(val):
     s = str(val).strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
     if m:
-        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+        return f"{m.group(3)}-{m[2]}-{m[1]}"
     return s[:10] if len(s) >= 10 else s
 
 
@@ -946,6 +955,7 @@ def dashboard():
             sum(to_float(e.driver_advance) + to_float(e.diesel) + to_float(e.party_advance) for e in entries), 2
         ),
         "bilty_ac": round(sum(to_float(e.bilty_charge) + to_float(e.ac_transfer) for e in entries), 2),
+        "tarpaulin": round(sum(to_float(e.tarpaulin_advance) for e in entries), 2),
         "deduction": round(sum(to_float(e.total_deduction) for e in entries), 2),
         "balance": total_balance,
         "received": total_received,
@@ -1009,6 +1019,7 @@ def add_dispatch():
             party_advance=to_float(request.form.get("party_advance")),
             bilty_charge=to_float(request.form.get("bilty_charge")),
             ac_transfer=to_float(request.form.get("ac_transfer")),
+            tarpaulin_advance=to_float(request.form.get("tarpaulin_advance")),
             received_amount=to_float(request.form.get("received_amount")),
             payment_status=status_val,
             gps=request.form.get("gps", "").strip(),
@@ -1054,6 +1065,7 @@ def edit_dispatch(entry_id):
             entry.party_advance = to_float(request.form.get("party_advance"))
             entry.bilty_charge = to_float(request.form.get("bilty_charge"))
             entry.ac_transfer = to_float(request.form.get("ac_transfer"))
+            entry.tarpaulin_advance = to_float(request.form.get("tarpaulin_advance"))
             entry.received_amount = to_float(request.form.get("received_amount"))
             entry.payment_status = status_val
             entry.gps = request.form.get("gps", "").strip()
@@ -1136,7 +1148,13 @@ def print_register():
     summary = {
         "freight": round(sum(to_float(e.freight_amount) for e in entries), 2),
         "advance": round(sum(to_float(e.driver_advance) + to_float(e.party_advance) for e in entries), 2),
-        "expense": round(sum(to_float(e.diesel) + to_float(e.bilty_charge) + to_float(e.ac_transfer) for e in entries), 2),
+        "expense": round(
+            sum(
+                to_float(e.diesel) + to_float(e.bilty_charge) + to_float(e.ac_transfer) + to_float(e.tarpaulin_advance)
+                for e in entries
+            ),
+            2,
+        ),
         "balance": round(sum(to_float(e.balance) for e in entries), 2),
         "received": round(sum(to_float(e.received_amount) for e in entries), 2),
     }
@@ -1512,14 +1530,16 @@ def export_csv():
         "Sr No", "Challan No", "Date", "Vehicle No", "Driver Name", "Driver Mobile",
         "Party Name", "From", "To", "Material", "Qty", "Rate", "Freight (INR)",
         "Driver Advance", "Diesel", "Party Advance", "Bilty Charge", "A/c Transfer",
-        "Total Deduction", "Balance (INR)", "Received Amount (INR)", "Payment Status", "GPS", "Remarks"
+        "Tarpaulin Advance", "Total Deduction", "Balance (INR)", "Received Amount (INR)",
+        "Payment Status", "GPS", "Remarks"
     ])
     for e in entries:
         writer.writerow([
             e.sr_no, e.challan_no, _safe_csv_date(e.dispatch_date), e.vehicle_no, e.driver_name, e.driver_mobile,
             e.party_name, e.from_location, e.to_location, e.material, e.qty, e.rate, e.freight_amount,
             e.driver_advance, e.diesel, e.party_advance, e.bilty_charge, e.ac_transfer,
-            e.total_deduction, e.balance, e.received_amount, e.payment_status, e.gps, e.remarks
+            e.tarpaulin_advance, e.total_deduction, e.balance, e.received_amount,
+            e.payment_status, e.gps, e.remarks
         ])
 
     return Response(
